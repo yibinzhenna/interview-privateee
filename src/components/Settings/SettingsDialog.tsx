@@ -19,6 +19,7 @@ import {
   getMissingKeyError,
   getModelsForStage,
   isValidApiKeyFormatForProvider,
+  isValidProvider,
 } from "../../../electron/providers";
 
 type ModelCategory = {
@@ -102,10 +103,9 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
       window.electronAPI
         .getConfig()
         .then((config) => {
-          const provider: APIProvider =
-            config.apiProvider && PROVIDER_CONFIGS[config.apiProvider]
-              ? config.apiProvider
-              : "openai";
+          const provider: APIProvider = isValidProvider(config.apiProvider)
+            ? config.apiProvider
+            : "openai";
           const defaults = PROVIDER_CONFIGS[provider].defaultModels;
 
           setApiKey(config.apiKey || "");
