@@ -132,6 +132,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
   }, [open, showToast]);
 
   const handleProviderChange = (provider: APIProvider) => {
+    if (provider === apiProvider) return;
     setApiProvider(provider);
     setKeyError(null);
     // Avoid sending another provider's stored key when switching providers
