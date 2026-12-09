@@ -306,20 +306,17 @@ export class ProcessingHelper {
 
         if (!result.success) {
           console.log("Processing failed:", result.error)
+          mainWindow.webContents.send(
+            this.deps.PROCESSING_EVENTS.INITIAL_SOLUTION_ERROR,
+            result.error || "Failed to process screenshots."
+          )
           if (
             result.error?.includes("API Key") ||
             result.error?.includes("API key") ||
-            result.error?.includes("OpenAI") ||
-            result.error?.includes("Gemini") ||
-            result.error?.includes("DeepSeek")
+            result.error?.includes("insufficient balance")
           ) {
             mainWindow.webContents.send(
               this.deps.PROCESSING_EVENTS.API_KEY_INVALID
-            )
-          } else {
-            mainWindow.webContents.send(
-              this.deps.PROCESSING_EVENTS.INITIAL_SOLUTION_ERROR,
-              result.error
             )
           }
           // Reset view back to queue on error
