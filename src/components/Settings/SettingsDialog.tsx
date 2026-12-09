@@ -18,6 +18,7 @@ import {
   getInvalidKeyFormatError,
   getMissingKeyError,
   getModelsForStage,
+  isOpenAICompatibleProvider,
   isValidApiKeyFormatForProvider,
   isValidProvider,
 } from "../../../electron/providers";
@@ -66,6 +67,8 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
   const [open, setOpen] = useState(externalOpen || false);
   const [apiKey, setApiKey] = useState("");
   const [apiProvider, setApiProvider] = useState<APIProvider>("openai");
+  const [savedProvider, setSavedProvider] = useState<APIProvider>("openai");
+  const [savedApiKey, setSavedApiKey] = useState("");
   const [extractionModel, setExtractionModel] = useState(
     PROVIDER_CONFIGS.openai.defaultModels.extraction
   );
@@ -108,8 +111,11 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
             : "openai";
           const defaults = PROVIDER_CONFIGS[provider].defaultModels;
 
-          setApiKey(config.apiKey || "");
+          const loadedKey = config.apiKey || "";
+          setApiKey(loadedKey);
+          setSavedApiKey(loadedKey);
           setApiProvider(provider);
+          setSavedProvider(provider);
           setExtractionModel(config.extractionModel || defaults.extraction);
           setSolutionModel(config.solutionModel || defaults.solution);
           setDebuggingModel(config.debuggingModel || defaults.debugging);
@@ -128,6 +134,8 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
   const handleProviderChange = (provider: APIProvider) => {
     setApiProvider(provider);
     setKeyError(null);
+    // Avoid sending another provider's stored key when switching providers
+    setApiKey(provider === savedProvider ? savedApiKey : "");
 
     const defaults = PROVIDER_CONFIGS[provider].defaultModels;
     setExtractionModel(defaults.extraction);
@@ -301,14 +309,16 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
               <label className="text-sm font-medium text-white" htmlFor="apiKey">
                 {providerConfig.displayName} API Key
               </label>
-              <button
-                type="button"
-                onClick={handleTestKey}
-                disabled={isTestingKey || (!apiKey.trim() && !hasEnvKeyForProvider)}
-                className="text-xs text-blue-400 hover:underline disabled:opacity-40 cursor-pointer"
-              >
-                {isTestingKey ? "Verifying..." : "Verify Key"}
-              </button>
+              {isOpenAICompatibleProvider(apiProvider) && (
+                <button
+                  type="button"
+                  onClick={handleTestKey}
+                  disabled={isTestingKey || (!apiKey.trim() && !hasEnvKeyForProvider)}
+                  className="text-xs text-blue-400 hover:underline disabled:opacity-40 cursor-pointer"
+                >
+                  {isTestingKey ? "Verifying..." : "Verify Key"}
+                </button>
+              )}
             </div>
             <Input
               id="apiKey"
