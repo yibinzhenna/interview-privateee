@@ -141,6 +141,18 @@ test("OpenAI SDK client sends DeepSeek chat completion request to https://api.de
   assert.ok(parsed.thoughts.length >= 1);
   assert.match(parsed.time_complexity, /O\(n\)/);
   assert.match(parsed.space_complexity, /O\(n\)/);
+
+  const noTrailingNewline = parseSolutionResponse(
+    [
+      "```python",
+      "def max_sub_array(nums):",
+      "    return max(nums)",
+      "```",
+      "Time complexity: O(n) because we scan once.",
+      "Space complexity: O(1) because only scalar variables are used."
+    ].join("\n")
+  );
+  assert.match(noTrailingNewline.space_complexity, /O\(1\)/);
 });
 
 test("formatOpenAICompatibleError produces clear DeepSeek error messages for 401/402/429/500", () => {

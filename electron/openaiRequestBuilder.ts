@@ -227,9 +227,9 @@ export function parseSolutionResponse(responseContent: string): FormattedSolutio
   }
 
   const timeComplexityPattern =
-    /Time complexity:?\s*([^\n]+(?:\n[^\n]+)*?)(?=\n\s*(?:Space complexity|$))/i;
+    /Time complexity:?\s*([^\n]+(?:\n[^\n]+)*?)(?=\n\s*Space complexity|$)/i;
   const spaceComplexityPattern =
-    /Space complexity:?\s*([^\n]+(?:\n[^\n]+)*?)(?=\n\s*(?:[A-Z]|$))/i;
+    /Space complexity:?\s*([^\n]+(?:\n[^\n]+)*?)(?=\n\s*[A-Z]|$)/i;
 
   let timeComplexity =
     "O(n) - Linear time complexity because we only iterate through the array once. Each element is processed exactly one time, and the hashmap lookups are O(1) operations.";
