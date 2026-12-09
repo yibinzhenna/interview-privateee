@@ -4,6 +4,7 @@
 // executes each generated Python solution against test cases, and reports correctness + latency.
 
 import { execFileSync } from "node:child_process";
+import os from "node:os";
 import { performance } from "node:perf_hooks";
 import { OpenAI } from "openai";
 import {
@@ -234,7 +235,10 @@ function runPythonTests(code: string, testRunner: string): { passed: boolean; er
   const script = `${code}\n\n${testRunner}\n`;
   const pythonBin = process.platform === "win32" ? "python" : "python3";
   try {
-    execFileSync(pythonBin, ["-c", script], {
+    // Strip environment variables (including DEEPSEEK_API_KEY) and use Python isolated mode (-I)
+    execFileSync(pythonBin, ["-I", "-c", script], {
+      cwd: os.tmpdir(),
+      env: { PATH: process.env.PATH || "" },
       timeout: 5000,
       stdio: "pipe"
     });
