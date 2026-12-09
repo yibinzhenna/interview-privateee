@@ -1,0 +1,315 @@
+// openaiRequestBuilder.ts
+// Shared OpenAI-compatible client options, request builders, response parsers,
+// and error formatters used by both OpenAI and DeepSeek providers.
+
+import type { ClientOptions } from "openai";
+import type { ChatCompletionCreateParamsNonStreaming } from "openai/resources/chat/completions";
+import {
+  APIProvider,
+  getProviderConfig,
+  isOpenAICompatibleProvider,
+  sanitizeModelForStage
+} from "./providers";
+
+export interface ProblemInfo {
+  problem_statement: string;
+  constraints?: string;
+  example_input?: string;
+  example_output?: string;
+}
+
+export interface FormattedSolution {
+  code: string;
+  thoughts: string[];
+  time_complexity: string;
+  space_complexity: string;
+}
+
+export function createOpenAIClientOptions(
+  provider: APIProvider,
+  apiKey: string,
+  overrides: Partial<ClientOptions> = {}
+): ClientOptions {
+  if (!isOpenAICompatibleProvider(provider)) {
+    throw new Error(
+      `Provider '${provider}' is not an OpenAI-compatible provider`
+    );
+  }
+
+  const providerConfig = getProviderConfig(provider);
+  const options: ClientOptions = {
+    apiKey,
+    timeout: 60000,
+    maxRetries: 2,
+    ...overrides
+  };
+
+  if (providerConfig.baseURL && !overrides.baseURL) {
+    options.baseURL = providerConfig.baseURL;
+  }
+
+  return options;
+}
+
+export function buildExtractionRequest(params: {
+  provider: APIProvider;
+  model?: string;
+  language: string;
+  imageDataList: string[];
+}): ChatCompletionCreateParamsNonStreaming {
+  const model = sanitizeModelForStage(params.model, params.provider, "extraction");
+  return {
+    model,
+    messages: [
+      {
+        role: "system",
+        content:
+          "You are a coding challenge interpreter. Analyze the screenshot of the coding problem and extract all relevant information. Return the information in JSON format with these fields: problem_statement, constraints, example_input, example_output. Just return the structured JSON without any other text."
+      },
+      {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: `Extract the coding problem details from these screenshots. Return in JSON format. Preferred coding language we gonna use for this problem is ${params.language}.`
+          },
+          ...params.imageDataList.map((data) => ({
+            type: "image_url" as const,
+            image_url: { url: `data:image/png;base64,${data}` }
+          }))
+        ]
+      }
+    ],
+    max_tokens: 4000,
+    temperature: 0.2
+  };
+}
+
+export function buildSolutionPrompt(
+  problemInfo: ProblemInfo,
+  language: string
+): string {
+  return `
+Generate a detailed solution for the following coding problem:
+
+PROBLEM STATEMENT:
+${problemInfo.problem_statement}
+
+CONSTRAINTS:
+${problemInfo.constraints || "No specific constraints provided."}
+
+EXAMPLE INPUT:
+${problemInfo.example_input || "No example input provided."}
+
+EXAMPLE OUTPUT:
+${problemInfo.example_output || "No example output provided."}
+
+LANGUAGE: ${language}
+
+I need the response in the following format:
+1. Code: A clean, optimized implementation in ${language}
+2. Your Thoughts: A list of key insights and reasoning behind your approach
+3. Time complexity: O(X) with a detailed explanation (at least 2 sentences)
+4. Space complexity: O(X) with a detailed explanation (at least 2 sentences)
+
+For complexity explanations, please be thorough. For example: "Time complexity: O(n) because we iterate through the array only once. This is optimal as we need to examine each element at least once to find the solution." or "Space complexity: O(n) because in the worst case, we store all elements in the hashmap. The additional space scales linearly with the input size."
+
+Your solution should be efficient, well-commented, and handle edge cases.
+`;
+}
+
+export function buildSolutionRequest(params: {
+  provider: APIProvider;
+  model?: string;
+  problemInfo: ProblemInfo;
+  language: string;
+}): ChatCompletionCreateParamsNonStreaming {
+  const model = sanitizeModelForStage(params.model, params.provider, "solution");
+  const promptText = buildSolutionPrompt(params.problemInfo, params.language);
+
+  return {
+    model,
+    messages: [
+      {
+        role: "system",
+        content:
+          "You are an expert coding interview assistant. Provide clear, optimal solutions with detailed explanations."
+      },
+      {
+        role: "user",
+        content: promptText
+      }
+    ],
+    max_tokens: 4000,
+    temperature: 0.2
+  };
+}
+
+export function buildDebugRequest(params: {
+  provider: APIProvider;
+  model?: string;
+  problemInfo: ProblemInfo;
+  language: string;
+  imageDataList: string[];
+}): ChatCompletionCreateParamsNonStreaming {
+  const model = sanitizeModelForStage(params.model, params.provider, "debugging");
+  return {
+    model,
+    messages: [
+      {
+        role: "system",
+        content: `You are a coding interview assistant helping debug and improve solutions. Analyze these screenshots which include either error messages, incorrect outputs, or test cases, and provide detailed debugging help.
+
+Your response MUST follow this exact structure with these section headers (use ### for headers):
+### Issues Identified
+- List each issue as a bullet point with clear explanation
+
+### Specific Improvements and Corrections
+- List specific code changes needed as bullet points
+
+### Optimizations
+- List any performance optimizations if applicable
+
+### Explanation of Changes Needed
+Here provide a clear explanation of why the changes are needed
+
+### Key Points
+- Summary bullet points of the most important takeaways
+
+If you include code examples, use proper markdown code blocks with language specification (e.g. \`\`\`java).`
+      },
+      {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: `I'm solving this coding problem: "${params.problemInfo.problem_statement}" in ${params.language}. I need help with debugging or improving my solution. Here are screenshots of my code, the errors or test cases. Please provide a detailed analysis with:
+1. What issues you found in my code
+2. Specific improvements and corrections
+3. Any optimizations that would make the solution better
+4. A clear explanation of the changes needed`
+          },
+          ...params.imageDataList.map((data) => ({
+            type: "image_url" as const,
+            image_url: { url: `data:image/png;base64,${data}` }
+          }))
+        ]
+      }
+    ],
+    max_tokens: 4000,
+    temperature: 0.2
+  };
+}
+
+export function parseSolutionResponse(responseContent: string): FormattedSolution {
+  const codeMatch = responseContent.match(/```(?:\w+)?\s*([\s\S]*?)```/);
+  const code = codeMatch ? codeMatch[1].trim() : responseContent;
+
+  const thoughtsRegex =
+    /(?:Thoughts:|Key Insights:|Reasoning:|Approach:)([\s\S]*?)(?:Time complexity:|$)/i;
+  const thoughtsMatch = responseContent.match(thoughtsRegex);
+  let thoughts: string[] = [];
+
+  if (thoughtsMatch && thoughtsMatch[1]) {
+    const bulletPoints = thoughtsMatch[1].match(
+      /(?:^|\n)\s*(?:[-*•]|\d+\.)\s*(.*)/g
+    );
+    if (bulletPoints) {
+      thoughts = bulletPoints
+        .map((point) => point.replace(/^\s*(?:[-*•]|\d+\.)\s*/, "").trim())
+        .filter(Boolean);
+    } else {
+      thoughts = thoughtsMatch[1]
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+    }
+  }
+
+  const timeComplexityPattern =
+    /Time complexity:?\s*([^\n]+(?:\n[^\n]+)*?)(?=\n\s*Space complexity|$)/i;
+  const spaceComplexityPattern =
+    /Space complexity:?\s*([^\n]+(?:\n[^\n]+)*?)(?=\n\s*[A-Z]|$)/i;
+
+  let timeComplexity =
+    "O(n) - Linear time complexity because we only iterate through the array once. Each element is processed exactly one time, and the hashmap lookups are O(1) operations.";
+  let spaceComplexity =
+    "O(n) - Linear space complexity because we store elements in the hashmap. In the worst case, we might need to store all elements before finding the solution pair.";
+
+  const timeMatch = responseContent.match(timeComplexityPattern);
+  if (timeMatch && timeMatch[1]) {
+    timeComplexity = timeMatch[1].trim();
+    if (!timeComplexity.match(/O\([^)]+\)/i)) {
+      timeComplexity = `O(n) - ${timeComplexity}`;
+    } else if (
+      !timeComplexity.includes("-") &&
+      !timeComplexity.includes("because")
+    ) {
+      const notationMatch = timeComplexity.match(/O\([^)]+\)/i);
+      if (notationMatch) {
+        const notation = notationMatch[0];
+        const rest = timeComplexity.replace(notation, "").trim();
+        timeComplexity = `${notation} - ${rest}`;
+      }
+    }
+  }
+
+  const spaceMatch = responseContent.match(spaceComplexityPattern);
+  if (spaceMatch && spaceMatch[1]) {
+    spaceComplexity = spaceMatch[1].trim();
+    if (!spaceComplexity.match(/O\([^)]+\)/i)) {
+      spaceComplexity = `O(n) - ${spaceComplexity}`;
+    } else if (
+      !spaceComplexity.includes("-") &&
+      !spaceComplexity.includes("because")
+    ) {
+      const notationMatch = spaceComplexity.match(/O\([^)]+\)/i);
+      if (notationMatch) {
+        const notation = notationMatch[0];
+        const rest = spaceComplexity.replace(notation, "").trim();
+        spaceComplexity = `${notation} - ${rest}`;
+      }
+    }
+  }
+
+  return {
+    code,
+    thoughts:
+      thoughts.length > 0
+        ? thoughts
+        : ["Solution approach based on efficiency and readability"],
+    time_complexity: timeComplexity,
+    space_complexity: spaceComplexity
+  };
+}
+
+export function formatOpenAICompatibleError(
+  error: unknown,
+  provider: APIProvider
+): string {
+  const providerConfig = getProviderConfig(provider);
+  const name = providerConfig.displayName;
+  const errObj = error as {
+    status?: number;
+    response?: { status?: number };
+    message?: string;
+  };
+  const status = errObj?.status ?? errObj?.response?.status;
+
+  if (status === 401) {
+    return `Invalid ${name} API key. Please check your Settings or ${providerConfig.envVar} environment variable.`;
+  }
+  if (status === 402) {
+    return `${name} account has insufficient balance. Please top up your ${name} account and try again.`;
+  }
+  if (status === 429) {
+    return `${name} API rate limit exceeded or insufficient quota. Please try again later.`;
+  }
+  if (status && status >= 500) {
+    return `${name} server error. Please try again later.`;
+  }
+  if (errObj?.message) {
+    return errObj.message;
+  }
+  return `Failed to communicate with ${name} API. Please check your API key and try again.`;
+}

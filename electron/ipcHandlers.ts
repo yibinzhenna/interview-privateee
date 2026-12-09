@@ -1,16 +1,22 @@
 // ipcHandlers.ts
 
-import { ipcMain, shell, dialog } from "electron"
-import { randomBytes } from "crypto"
+import { ipcMain, shell } from "electron"
 import { IIpcHandlerDeps } from "./main"
 import { configHelper } from "./ConfigHelper"
+import { APIProvider, isValidProvider } from "./providers"
 
 export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
   console.log("Initializing IPC handlers")
 
   // Configuration handlers
   ipcMain.handle("get-config", () => {
-    return configHelper.loadConfig();
+    const config = configHelper.loadConfig();
+    const resolved = configHelper.getResolvedApiKey(config.apiProvider);
+    return {
+      ...config,
+      apiKeySource: resolved.source,
+      envApiKeys: configHelper.getEnvKeyStatus()
+    };
   })
 
   ipcMain.handle("update-config", (_event, updates) => {
@@ -21,18 +27,9 @@ export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
     return configHelper.hasApiKey();
   })
   
-  ipcMain.handle("validate-api-key", async (_event, apiKey) => {
-    // First check the format
-    if (!configHelper.isValidApiKeyFormat(apiKey)) {
-      return { 
-        valid: false, 
-        error: "Invalid API key format. OpenAI API keys start with 'sk-'" 
-      };
-    }
-    
-    // Then test the API key with OpenAI
-    const result = await configHelper.testApiKey(apiKey);
-    return result;
+  ipcMain.handle("validate-api-key", async (_event, apiKey: string, provider?: APIProvider) => {
+    const targetProvider = provider && isValidProvider(provider) ? provider : undefined;
+    return configHelper.testApiKey(apiKey, targetProvider);
   })
 
   // Credits handlers

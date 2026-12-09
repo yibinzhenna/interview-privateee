@@ -53,11 +53,33 @@ export interface ElectronAPI {
   openSettingsPortal: () => Promise<void>
   getPlatform: () => string
   
-  // New methods for OpenAI integration
-  getConfig: () => Promise<{ apiKey: string; model: string }>
-  updateConfig: (config: { apiKey?: string; model?: string }) => Promise<boolean>
+  // API & provider configuration methods
+  getConfig: () => Promise<{
+    apiKey: string
+    apiProvider: "openai" | "gemini" | "anthropic" | "deepseek"
+    extractionModel: string
+    solutionModel: string
+    debuggingModel: string
+    language?: string
+    opacity?: number
+    apiKeySource?: "settings" | "env" | "none"
+    envApiKeys?: Record<"openai" | "gemini" | "anthropic" | "deepseek", boolean>
+  }>
+  updateConfig: (config: {
+    apiKey?: string
+    apiProvider?: "openai" | "gemini" | "anthropic" | "deepseek"
+    extractionModel?: string
+    solutionModel?: string
+    debuggingModel?: string
+    model?: string
+    language?: string
+    opacity?: number
+  }) => Promise<unknown>
   checkApiKey: () => Promise<boolean>
-  validateApiKey: (apiKey: string) => Promise<{ valid: boolean; error?: string }>
+  validateApiKey: (
+    apiKey: string,
+    provider?: "openai" | "gemini" | "anthropic" | "deepseek"
+  ) => Promise<{ valid: boolean; error?: string }>
   openLink: (url: string) => void
   onApiKeyInvalid: (callback: () => void) => () => void
   removeListener: (eventName: string, callback: (...args: any[]) => void) => void
