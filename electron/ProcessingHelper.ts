@@ -862,6 +862,13 @@ export class ProcessingHelper {
         }
       }
       
+      if (!responseContent || !responseContent.trim()) {
+        return {
+          success: false,
+          error: `Received an empty response from ${getProviderConfig(config.apiProvider).displayName}. Please try again.`
+        };
+      }
+
       const formattedResponse = parseSolutionResponse(responseContent);
 
       return { success: true, data: formattedResponse };
@@ -1118,6 +1125,13 @@ If you include code examples, use proper markdown code blocks with language spec
       }
       
       
+      if (!debugContent || !debugContent.trim()) {
+        return {
+          success: false,
+          error: `Received an empty debug response from ${getProviderConfig(config.apiProvider).displayName}. Please try again.`
+        };
+      }
+
       if (mainWindow) {
         mainWindow.webContents.send("processing-status", {
           message: "Debug analysis complete",
