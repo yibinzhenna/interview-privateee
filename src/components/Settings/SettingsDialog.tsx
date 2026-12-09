@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import {
   Dialog,
-  DialogTrigger,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -10,167 +9,52 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Button } from "../ui/button";
-import { Settings } from "lucide-react";
 import { useToast } from "../../contexts/toast";
-
-type APIProvider = "openai" | "gemini" | "anthropic";
-
-type AIModel = {
-  id: string;
-  name: string;
-  description: string;
-};
+import {
+  APIProvider,
+  ModelStage,
+  PROVIDER_CONFIGS,
+  SUPPORTED_PROVIDERS,
+  getInvalidKeyFormatError,
+  getMissingKeyError,
+  getModelsForStage,
+  isValidApiKeyFormatForProvider,
+} from "../../../electron/providers";
 
 type ModelCategory = {
-  key: 'extractionModel' | 'solutionModel' | 'debuggingModel';
+  key: "extractionModel" | "solutionModel" | "debuggingModel";
+  stage: ModelStage;
   title: string;
   description: string;
-  openaiModels: AIModel[];
-  geminiModels: AIModel[];
-  anthropicModels: AIModel[];
 };
 
-// Define available models for each category
 const modelCategories: ModelCategory[] = [
   {
-    key: 'extractionModel',
-    title: 'Problem Extraction',
-    description: 'Model used to analyze screenshots and extract problem details',
-    openaiModels: [
-      {
-        id: "gpt-4o",
-        name: "gpt-4o",
-        description: "Best overall performance for problem extraction"
-      },
-      {
-        id: "gpt-4o-mini",
-        name: "gpt-4o-mini",
-        description: "Faster, more cost-effective option"
-      }
-    ],
-    geminiModels: [
-      {
-        id: "gemini-1.5-pro",
-        name: "Gemini 1.5 Pro",
-        description: "Best overall performance for problem extraction"
-      },
-      {
-        id: "gemini-2.0-flash",
-        name: "Gemini 2.0 Flash",
-        description: "Faster, more cost-effective option"
-      }
-    ],
-    anthropicModels: [
-      {
-        id: "claude-3-7-sonnet-20250219",
-        name: "Claude 3.7 Sonnet",
-        description: "Best overall performance for problem extraction"
-      },
-      {
-        id: "claude-3-5-sonnet-20241022",
-        name: "Claude 3.5 Sonnet",
-        description: "Balanced performance and speed"
-      },
-      {
-        id: "claude-3-opus-20240229",
-        name: "Claude 3 Opus",
-        description: "Top-level intelligence, fluency, and understanding"
-      }
-    ]
+    key: "extractionModel",
+    stage: "extraction",
+    title: "Problem Extraction",
+    description: "Vision model used to analyze screenshots and extract problem details",
   },
   {
-    key: 'solutionModel',
-    title: 'Solution Generation',
-    description: 'Model used to generate coding solutions',
-    openaiModels: [
-      {
-        id: "gpt-4o",
-        name: "gpt-4o",
-        description: "Strong overall performance for coding tasks"
-      },
-      {
-        id: "gpt-4o-mini",
-        name: "gpt-4o-mini",
-        description: "Faster, more cost-effective option"
-      }
-    ],
-    geminiModels: [
-      {
-        id: "gemini-1.5-pro",
-        name: "Gemini 1.5 Pro",
-        description: "Strong overall performance for coding tasks"
-      },
-      {
-        id: "gemini-2.0-flash",
-        name: "Gemini 2.0 Flash",
-        description: "Faster, more cost-effective option"
-      }
-    ],
-    anthropicModels: [
-      {
-        id: "claude-3-7-sonnet-20250219",
-        name: "Claude 3.7 Sonnet",
-        description: "Strong overall performance for coding tasks"
-      },
-      {
-        id: "claude-3-5-sonnet-20241022",
-        name: "Claude 3.5 Sonnet",
-        description: "Balanced performance and speed"
-      },
-      {
-        id: "claude-3-opus-20240229",
-        name: "Claude 3 Opus",
-        description: "Top-level intelligence, fluency, and understanding"
-      }
-    ]
+    key: "solutionModel",
+    stage: "solution",
+    title: "Solution Generation",
+    description: "Model used to generate coding solutions",
   },
   {
-    key: 'debuggingModel',
-    title: 'Debugging',
-    description: 'Model used to debug and improve solutions',
-    openaiModels: [
-      {
-        id: "gpt-4o",
-        name: "gpt-4o",
-        description: "Best for analyzing code and error messages"
-      },
-      {
-        id: "gpt-4o-mini",
-        name: "gpt-4o-mini",
-        description: "Faster, more cost-effective option"
-      }
-    ],
-    geminiModels: [
-      {
-        id: "gemini-1.5-pro",
-        name: "Gemini 1.5 Pro",
-        description: "Best for analyzing code and error messages"
-      },
-      {
-        id: "gemini-2.0-flash",
-        name: "Gemini 2.0 Flash",
-        description: "Faster, more cost-effective option"
-      }
-    ],
-    anthropicModels: [
-      {
-        id: "claude-3-7-sonnet-20250219",
-        name: "Claude 3.7 Sonnet",
-        description: "Best for analyzing code and error messages"
-      },
-      {
-        id: "claude-3-5-sonnet-20241022",
-        name: "Claude 3.5 Sonnet",
-        description: "Balanced performance and speed"
-      },
-      {
-        id: "claude-3-opus-20240229",
-        name: "Claude 3 Opus",
-        description: "Top-level intelligence, fluency, and understanding"
-      }
-    ]
-  }
+    key: "debuggingModel",
+    stage: "debugging",
+    title: "Debugging",
+    description: "Vision model used to debug and improve solutions from screenshots",
+  },
 ];
+
+const emptyEnvKeyStatus: Record<APIProvider, boolean> = {
+  openai: false,
+  gemini: false,
+  anthropic: false,
+  deepseek: false,
+};
 
 interface SettingsDialogProps {
   open?: boolean;
@@ -181,48 +65,55 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
   const [open, setOpen] = useState(externalOpen || false);
   const [apiKey, setApiKey] = useState("");
   const [apiProvider, setApiProvider] = useState<APIProvider>("openai");
-  const [extractionModel, setExtractionModel] = useState("gpt-4o");
-  const [solutionModel, setSolutionModel] = useState("gpt-4o");
-  const [debuggingModel, setDebuggingModel] = useState("gpt-4o");
+  const [extractionModel, setExtractionModel] = useState(
+    PROVIDER_CONFIGS.openai.defaultModels.extraction
+  );
+  const [solutionModel, setSolutionModel] = useState(
+    PROVIDER_CONFIGS.openai.defaultModels.solution
+  );
+  const [debuggingModel, setDebuggingModel] = useState(
+    PROVIDER_CONFIGS.openai.defaultModels.debugging
+  );
+  const [envApiKeys, setEnvApiKeys] =
+    useState<Record<APIProvider, boolean>>(emptyEnvKeyStatus);
+  const [keyError, setKeyError] = useState<string | null>(null);
+  const [isTestingKey, setIsTestingKey] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const { showToast } = useToast();
 
-  // Sync with external open state
   useEffect(() => {
     if (externalOpen !== undefined) {
       setOpen(externalOpen);
     }
   }, [externalOpen]);
 
-  // Handle open state changes
   const handleOpenChange = (newOpen: boolean) => {
     setOpen(newOpen);
-    // Only call onOpenChange when there's actually a change
     if (onOpenChange && newOpen !== externalOpen) {
       onOpenChange(newOpen);
     }
   };
-  
-  // Load current config on dialog open
+
   useEffect(() => {
     if (open) {
       setIsLoading(true);
-      interface Config {
-        apiKey?: string;
-        apiProvider?: APIProvider;
-        extractionModel?: string;
-        solutionModel?: string;
-        debuggingModel?: string;
-      }
+      setKeyError(null);
 
       window.electronAPI
         .getConfig()
-        .then((config: Config) => {
+        .then((config) => {
+          const provider: APIProvider =
+            config.apiProvider && PROVIDER_CONFIGS[config.apiProvider]
+              ? config.apiProvider
+              : "openai";
+          const defaults = PROVIDER_CONFIGS[provider].defaultModels;
+
           setApiKey(config.apiKey || "");
-          setApiProvider(config.apiProvider || "openai");
-          setExtractionModel(config.extractionModel || "gpt-4o");
-          setSolutionModel(config.solutionModel || "gpt-4o");
-          setDebuggingModel(config.debuggingModel || "gpt-4o");
+          setApiProvider(provider);
+          setExtractionModel(config.extractionModel || defaults.extraction);
+          setSolutionModel(config.solutionModel || defaults.solution);
+          setDebuggingModel(config.debuggingModel || defaults.debugging);
+          setEnvApiKeys(config.envApiKeys || emptyEnvKeyStatus);
         })
         .catch((error: unknown) => {
           console.error("Failed to load config:", error);
@@ -234,42 +125,91 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
     }
   }, [open, showToast]);
 
-  // Handle API provider change
   const handleProviderChange = (provider: APIProvider) => {
     setApiProvider(provider);
-    
-    // Reset models to defaults when changing provider
-    if (provider === "openai") {
-      setExtractionModel("gpt-4o");
-      setSolutionModel("gpt-4o");
-      setDebuggingModel("gpt-4o");
-    } else if (provider === "gemini") {
-      setExtractionModel("gemini-1.5-pro");
-      setSolutionModel("gemini-1.5-pro");
-      setDebuggingModel("gemini-1.5-pro");
-    } else if (provider === "anthropic") {
-      setExtractionModel("claude-3-7-sonnet-20250219");
-      setSolutionModel("claude-3-7-sonnet-20250219");
-      setDebuggingModel("claude-3-7-sonnet-20250219");
+    setKeyError(null);
+
+    const defaults = PROVIDER_CONFIGS[provider].defaultModels;
+    setExtractionModel(defaults.extraction);
+    setSolutionModel(defaults.solution);
+    setDebuggingModel(defaults.debugging);
+  };
+
+  const hasEnvKeyForProvider = envApiKeys[apiProvider];
+  const providerConfig = PROVIDER_CONFIGS[apiProvider];
+
+  const handleTestKey = async () => {
+    const trimmedKey = apiKey.trim();
+    if (!trimmedKey && !hasEnvKeyForProvider) {
+      const msg = getMissingKeyError(apiProvider);
+      setKeyError(msg);
+      showToast("Missing API Key", msg, "error");
+      return;
+    }
+
+    if (trimmedKey && !isValidApiKeyFormatForProvider(trimmedKey, apiProvider)) {
+      const msg = getInvalidKeyFormatError(apiProvider);
+      setKeyError(msg);
+      showToast("Invalid API Key", msg, "error");
+      return;
+    }
+
+    setIsTestingKey(true);
+    setKeyError(null);
+    try {
+      const result = await window.electronAPI.validateApiKey(trimmedKey, apiProvider);
+      if (result.valid) {
+        showToast(
+          "Key Verified",
+          `${providerConfig.displayName} API key is valid`,
+          "success"
+        );
+      } else {
+        const msg = result.error || `Invalid ${providerConfig.displayName} API key.`;
+        setKeyError(msg);
+        showToast("Invalid API Key", msg, "error");
+      }
+    } catch (error) {
+      console.error("Failed to validate API key:", error);
+      const msg = `Failed to validate ${providerConfig.displayName} API key.`;
+      setKeyError(msg);
+      showToast("Error", msg, "error");
+    } finally {
+      setIsTestingKey(false);
     }
   };
 
   const handleSave = async () => {
+    const trimmedKey = apiKey.trim();
+    if (!trimmedKey && !hasEnvKeyForProvider) {
+      const msg = getMissingKeyError(apiProvider);
+      setKeyError(msg);
+      showToast("Missing API Key", msg, "error");
+      return;
+    }
+
+    if (trimmedKey && !isValidApiKeyFormatForProvider(trimmedKey, apiProvider)) {
+      const msg = getInvalidKeyFormatError(apiProvider);
+      setKeyError(msg);
+      showToast("Invalid API Key", msg, "error");
+      return;
+    }
+
     setIsLoading(true);
+    setKeyError(null);
     try {
       const result = await window.electronAPI.updateConfig({
-        apiKey,
+        apiKey: trimmedKey,
         apiProvider,
         extractionModel,
         solutionModel,
         debuggingModel,
       });
-      
+
       if (result) {
         showToast("Success", "Settings saved successfully", "success");
         handleOpenChange(false);
-        
-        // Force reload the app to apply the API key
+
         setTimeout(() => {
           window.location.reload();
         }, 1500);
@@ -282,39 +222,39 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
     }
   };
 
-  // Mask API key for display
   const maskApiKey = (key: string) => {
     if (!key || key.length < 10) return "";
     return `${key.substring(0, 4)}...${key.substring(key.length - 4)}`;
   };
 
-  // Open external link handler
   const openExternalLink = (url: string) => {
     window.electronAPI.openLink(url);
   };
 
+  const canSave = !isLoading && (apiKey.trim().length > 0 || hasEnvKeyForProvider);
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent 
+      <DialogContent
         className="sm:max-w-md bg-black border border-white/10 text-white settings-dialog"
         style={{
-          position: 'fixed',
-          top: '50%',
-          left: '50%',
-          transform: 'translate(-50%, -50%)',
-          width: 'min(450px, 90vw)',
-          height: 'auto',
-          minHeight: '400px',
-          maxHeight: '90vh',
-          overflowY: 'auto',
+          position: "fixed",
+          top: "50%",
+          left: "50%",
+          transform: "translate(-50%, -50%)",
+          width: "min(450px, 90vw)",
+          height: "auto",
+          minHeight: "400px",
+          maxHeight: "90vh",
+          overflowY: "auto",
           zIndex: 9999,
           margin: 0,
-          padding: '20px',
-          transition: 'opacity 0.25s ease, transform 0.25s ease',
-          animation: 'fadeIn 0.25s ease forwards',
-          opacity: 0.98
+          padding: "20px",
+          transition: "opacity 0.25s ease, transform 0.25s ease",
+          animation: "fadeIn 0.25s ease forwards",
+          opacity: 0.98,
         }}
-      >        
+      >
         <DialogHeader>
           <DialogTitle>API Settings</DialogTitle>
           <DialogDescription className="text-white/70">
@@ -325,215 +265,182 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
           {/* API Provider Selection */}
           <div className="space-y-2">
             <label className="text-sm font-medium text-white">API Provider</label>
-            <div className="flex gap-2">
-              <div
-                className={`flex-1 p-2 rounded-lg cursor-pointer transition-colors ${
-                  apiProvider === "openai"
-                    ? "bg-white/10 border border-white/20"
-                    : "bg-black/30 border border-white/5 hover:bg-white/5"
-                }`}
-                onClick={() => handleProviderChange("openai")}
-              >
-                <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 gap-2">
+              {SUPPORTED_PROVIDERS.map((providerId) => {
+                const cfg = PROVIDER_CONFIGS[providerId];
+                const isSelected = apiProvider === providerId;
+                return (
                   <div
-                    className={`w-3 h-3 rounded-full ${
-                      apiProvider === "openai" ? "bg-white" : "bg-white/20"
+                    key={providerId}
+                    className={`p-2 rounded-lg cursor-pointer transition-colors ${
+                      isSelected
+                        ? "bg-white/10 border border-white/20"
+                        : "bg-black/30 border border-white/5 hover:bg-white/5"
                     }`}
-                  />
-                  <div className="flex flex-col">
-                    <p className="font-medium text-white text-sm">OpenAI</p>
-                    <p className="text-xs text-white/60">GPT-4o models</p>
+                    onClick={() => handleProviderChange(providerId)}
+                  >
+                    <div className="flex items-center gap-2">
+                      <div
+                        className={`w-3 h-3 rounded-full shrink-0 ${
+                          isSelected ? "bg-white" : "bg-white/20"
+                        }`}
+                      />
+                      <div className="flex flex-col">
+                        <p className="font-medium text-white text-sm">{cfg.displayName}</p>
+                        <p className="text-xs text-white/60">{cfg.subtitle}</p>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
-              <div
-                className={`flex-1 p-2 rounded-lg cursor-pointer transition-colors ${
-                  apiProvider === "gemini"
-                    ? "bg-white/10 border border-white/20"
-                    : "bg-black/30 border border-white/5 hover:bg-white/5"
-                }`}
-                onClick={() => handleProviderChange("gemini")}
-              >
-                <div className="flex items-center gap-2">
-                  <div
-                    className={`w-3 h-3 rounded-full ${
-                      apiProvider === "gemini" ? "bg-white" : "bg-white/20"
-                    }`}
-                  />
-                  <div className="flex flex-col">
-                    <p className="font-medium text-white text-sm">Gemini</p>
-                    <p className="text-xs text-white/60">Gemini 1.5 models</p>
-                  </div>
-                </div>
-              </div>
-              <div
-                className={`flex-1 p-2 rounded-lg cursor-pointer transition-colors ${
-                  apiProvider === "anthropic"
-                    ? "bg-white/10 border border-white/20"
-                    : "bg-black/30 border border-white/5 hover:bg-white/5"
-                }`}
-                onClick={() => handleProviderChange("anthropic")}
-              >
-                <div className="flex items-center gap-2">
-                  <div
-                    className={`w-3 h-3 rounded-full ${
-                      apiProvider === "anthropic" ? "bg-white" : "bg-white/20"
-                    }`}
-                  />
-                  <div className="flex flex-col">
-                    <p className="font-medium text-white text-sm">Claude</p>
-                    <p className="text-xs text-white/60">Claude 3 models</p>
-                  </div>
-                </div>
-              </div>
+                );
+              })}
             </div>
           </div>
-          
+
           <div className="space-y-2">
-            <label className="text-sm font-medium text-white" htmlFor="apiKey">
-            {apiProvider === "openai" ? "OpenAI API Key" : 
-             apiProvider === "gemini" ? "Gemini API Key" : 
-             "Anthropic API Key"}
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-medium text-white" htmlFor="apiKey">
+                {providerConfig.displayName} API Key
+              </label>
+              <button
+                type="button"
+                onClick={handleTestKey}
+                disabled={isTestingKey || (!apiKey.trim() && !hasEnvKeyForProvider)}
+                className="text-xs text-blue-400 hover:underline disabled:opacity-40 cursor-pointer"
+              >
+                {isTestingKey ? "Verifying..." : "Verify Key"}
+              </button>
+            </div>
             <Input
               id="apiKey"
               type="password"
               value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder={
-                apiProvider === "openai" ? "sk-..." : 
-                apiProvider === "gemini" ? "Enter your Gemini API key" :
-                "sk-ant-..."
-              }
+              onChange={(e) => {
+                setApiKey(e.target.value);
+                if (keyError) setKeyError(null);
+              }}
+              placeholder={providerConfig.keyPlaceholder}
               className="bg-black/50 border-white/10 text-white"
             />
+            {keyError && (
+              <p className="text-xs text-red-400" role="alert">
+                {keyError}
+              </p>
+            )}
             {apiKey && (
               <p className="text-xs text-white/50">
                 Current: {maskApiKey(apiKey)}
               </p>
             )}
+            {!apiKey.trim() && hasEnvKeyForProvider && (
+              <p className="text-xs text-emerald-400">
+                Using {providerConfig.envVar} from environment (leave blank to keep using it).
+              </p>
+            )}
             <p className="text-xs text-white/50">
-              Your API key is stored locally and never sent to any server except {apiProvider === "openai" ? "OpenAI" : "Google"}
+              Your API key is stored locally (or read from {providerConfig.envVar}) and never sent to any server except {providerConfig.displayName}.
             </p>
             <div className="mt-2 p-2 rounded-md bg-white/5 border border-white/10">
               <p className="text-xs text-white/80 mb-1">Don't have an API key?</p>
-              {apiProvider === "openai" ? (
-                <>
-                  <p className="text-xs text-white/60 mb-1">1. Create an account at <button 
-                    onClick={() => openExternalLink('https://platform.openai.com/signup')} 
-                    className="text-blue-400 hover:underline cursor-pointer">OpenAI</button>
-                  </p>
-                  <p className="text-xs text-white/60 mb-1">2. Go to <button 
-                    onClick={() => openExternalLink('https://platform.openai.com/api-keys')} 
-                    className="text-blue-400 hover:underline cursor-pointer">API Keys</button> section
-                  </p>
-                  <p className="text-xs text-white/60">3. Create a new secret key and paste it here</p>
-                </>
-              ) : apiProvider === "gemini" ?  (
-                <>
-                  <p className="text-xs text-white/60 mb-1">1. Create an account at <button 
-                    onClick={() => openExternalLink('https://aistudio.google.com/')} 
-                    className="text-blue-400 hover:underline cursor-pointer">Google AI Studio</button>
-                  </p>
-                  <p className="text-xs text-white/60 mb-1">2. Go to the <button 
-                    onClick={() => openExternalLink('https://aistudio.google.com/app/apikey')} 
-                    className="text-blue-400 hover:underline cursor-pointer">API Keys</button> section
-                  </p>
-                  <p className="text-xs text-white/60">3. Create a new API key and paste it here</p>
-                </>
-              ) : (
-                <>
-                  <p className="text-xs text-white/60 mb-1">1. Create an account at <button 
-                    onClick={() => openExternalLink('https://console.anthropic.com/signup')} 
-                    className="text-blue-400 hover:underline cursor-pointer">Anthropic</button>
-                  </p>
-                  <p className="text-xs text-white/60 mb-1">2. Go to the <button 
-                    onClick={() => openExternalLink('https://console.anthropic.com/settings/keys')} 
-                    className="text-blue-400 hover:underline cursor-pointer">API Keys</button> section
-                  </p>
-                  <p className="text-xs text-white/60">3. Create a new API key and paste it here</p>
-                </>
-              )}
+              <p className="text-xs text-white/60 mb-1">
+                1. Create an account at{" "}
+                <button
+                  onClick={() => openExternalLink(providerConfig.signupUrl)}
+                  className="text-blue-400 hover:underline cursor-pointer"
+                >
+                  {providerConfig.displayName}
+                </button>
+              </p>
+              <p className="text-xs text-white/60 mb-1">
+                2. Go to the{" "}
+                <button
+                  onClick={() => openExternalLink(providerConfig.apiKeysUrl)}
+                  className="text-blue-400 hover:underline cursor-pointer"
+                >
+                  API Keys
+                </button>{" "}
+                section
+              </p>
+              <p className="text-xs text-white/60">
+                3. Create a new API key and paste it here (or set {providerConfig.envVar})
+              </p>
             </div>
           </div>
-          
+
           <div className="space-y-2 mt-4">
             <label className="text-sm font-medium text-white mb-2 block">Keyboard Shortcuts</label>
             <div className="bg-black/30 border border-white/10 rounded-lg p-3">
               <div className="grid grid-cols-2 gap-y-2 text-xs">
                 <div className="text-white/70">Toggle Visibility</div>
                 <div className="text-white/90 font-mono">Ctrl+B / Cmd+B</div>
-                
+
                 <div className="text-white/70">Take Screenshot</div>
                 <div className="text-white/90 font-mono">Ctrl+H / Cmd+H</div>
-                
+
                 <div className="text-white/70">Process Screenshots</div>
                 <div className="text-white/90 font-mono">Ctrl+Enter / Cmd+Enter</div>
-                
+
                 <div className="text-white/70">Delete Last Screenshot</div>
                 <div className="text-white/90 font-mono">Ctrl+L / Cmd+L</div>
-                
+
                 <div className="text-white/70">Reset View</div>
                 <div className="text-white/90 font-mono">Ctrl+R / Cmd+R</div>
-                
+
                 <div className="text-white/70">Quit Application</div>
                 <div className="text-white/90 font-mono">Ctrl+Q / Cmd+Q</div>
-                
+
                 <div className="text-white/70">Move Window</div>
                 <div className="text-white/90 font-mono">Ctrl+Arrow Keys</div>
-                
+
                 <div className="text-white/70">Decrease Opacity</div>
                 <div className="text-white/90 font-mono">Ctrl+[ / Cmd+[</div>
-                
+
                 <div className="text-white/70">Increase Opacity</div>
                 <div className="text-white/90 font-mono">Ctrl+] / Cmd+]</div>
-                
+
                 <div className="text-white/70">Zoom Out</div>
                 <div className="text-white/90 font-mono">Ctrl+- / Cmd+-</div>
-                
+
                 <div className="text-white/70">Reset Zoom</div>
                 <div className="text-white/90 font-mono">Ctrl+0 / Cmd+0</div>
-                
+
                 <div className="text-white/70">Zoom In</div>
                 <div className="text-white/90 font-mono">Ctrl+= / Cmd+=</div>
               </div>
             </div>
           </div>
-          
+
           <div className="space-y-4 mt-4">
             <label className="text-sm font-medium text-white">AI Model Selection</label>
             <p className="text-xs text-white/60 -mt-3 mb-2">
               Select which models to use for each stage of the process
             </p>
-            
+
             {modelCategories.map((category) => {
-              // Get the appropriate model list based on selected provider
-              const models = 
-                apiProvider === "openai" ? category.openaiModels : 
-                apiProvider === "gemini" ? category.geminiModels :
-                category.anthropicModels;
-              
+              const models = getModelsForStage(apiProvider, category.stage);
+
               return (
                 <div key={category.key} className="mb-4">
                   <label className="text-sm font-medium text-white mb-1 block">
                     {category.title}
                   </label>
                   <p className="text-xs text-white/60 mb-2">{category.description}</p>
-                  
+
                   <div className="space-y-2">
                     {models.map((m) => {
-                      // Determine which state to use based on category key
-                      const currentValue = 
-                        category.key === 'extractionModel' ? extractionModel :
-                        category.key === 'solutionModel' ? solutionModel :
-                        debuggingModel;
-                      
-                      // Determine which setter function to use
-                      const setValue = 
-                        category.key === 'extractionModel' ? setExtractionModel :
-                        category.key === 'solutionModel' ? setSolutionModel :
-                        setDebuggingModel;
-                        
+                      const currentValue =
+                        category.key === "extractionModel"
+                          ? extractionModel
+                          : category.key === "solutionModel"
+                          ? solutionModel
+                          : debuggingModel;
+
+                      const setValue =
+                        category.key === "extractionModel"
+                          ? setExtractionModel
+                          : category.key === "solutionModel"
+                          ? setSolutionModel
+                          : setDebuggingModel;
+
                       return (
                         <div
                           key={m.id}
@@ -546,7 +453,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
                         >
                           <div className="flex items-center gap-2">
                             <div
-                              className={`w-3 h-3 rounded-full ${
+                              className={`w-3 h-3 rounded-full shrink-0 ${
                                 currentValue === m.id ? "bg-white" : "bg-white/20"
                               }`}
                             />
@@ -575,7 +482,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
           <Button
             className="px-4 py-3 bg-white text-black rounded-xl font-medium hover:bg-white/90 transition-colors"
             onClick={handleSave}
-            disabled={isLoading || !apiKey}
+            disabled={!canSave}
           >
             {isLoading ? "Saving..." : "Save Settings"}
           </Button>

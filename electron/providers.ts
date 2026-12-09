@@ -1,0 +1,271 @@
+// providers.ts
+// Shared provider and model configuration (zero Electron/Node runtime dependencies
+// so both main process, renderer UI, unit tests, and scripts can import it).
+
+export type APIProvider = "openai" | "gemini" | "anthropic" | "deepseek";
+
+export type ModelStage = "extraction" | "solution" | "debugging";
+
+export type KeySource = "settings" | "env" | "none";
+
+export type ProviderClientType = "openai-compatible" | "gemini" | "anthropic";
+
+export interface ProviderModelOption {
+  id: string;
+  name: string;
+  description: string;
+  supportsVision: boolean;
+}
+
+export interface ProviderConfig {
+  id: APIProvider;
+  displayName: string;
+  subtitle: string;
+  clientType: ProviderClientType;
+  baseURL?: string;
+  envVar: string;
+  keyPrefix?: string;
+  keyPlaceholder: string;
+  signupUrl: string;
+  apiKeysUrl: string;
+  defaultModels: Record<ModelStage, string>;
+  models: ProviderModelOption[];
+}
+
+export interface ResolvedApiKey {
+  apiKey: string;
+  source: KeySource;
+}
+
+export const SUPPORTED_PROVIDERS: readonly APIProvider[] = [
+  "openai",
+  "gemini",
+  "anthropic",
+  "deepseek"
+] as const;
+
+export const PROVIDER_CONFIGS: Record<APIProvider, ProviderConfig> = {
+  openai: {
+    id: "openai",
+    displayName: "OpenAI",
+    subtitle: "GPT-4o models",
+    clientType: "openai-compatible",
+    envVar: "OPENAI_API_KEY",
+    keyPrefix: "sk-",
+    keyPlaceholder: "sk-...",
+    signupUrl: "https://platform.openai.com/signup",
+    apiKeysUrl: "https://platform.openai.com/api-keys",
+    defaultModels: {
+      extraction: "gpt-4o",
+      solution: "gpt-4o",
+      debugging: "gpt-4o"
+    },
+    models: [
+      {
+        id: "gpt-4o",
+        name: "gpt-4o",
+        description: "Strong overall performance for extraction, coding, and debugging",
+        supportsVision: true
+      },
+      {
+        id: "gpt-4o-mini",
+        name: "gpt-4o-mini",
+        description: "Faster, more cost-effective option",
+        supportsVision: true
+      }
+    ]
+  },
+  gemini: {
+    id: "gemini",
+    displayName: "Gemini",
+    subtitle: "Gemini models",
+    clientType: "gemini",
+    envVar: "GEMINI_API_KEY",
+    keyPlaceholder: "Enter your Gemini API key",
+    signupUrl: "https://aistudio.google.com/",
+    apiKeysUrl: "https://aistudio.google.com/app/apikey",
+    defaultModels: {
+      extraction: "gemini-2.0-flash",
+      solution: "gemini-2.0-flash",
+      debugging: "gemini-2.0-flash"
+    },
+    models: [
+      {
+        id: "gemini-1.5-pro",
+        name: "Gemini 1.5 Pro",
+        description: "Strong overall performance for complex problems",
+        supportsVision: true
+      },
+      {
+        id: "gemini-2.0-flash",
+        name: "Gemini 2.0 Flash",
+        description: "Faster, more cost-effective option",
+        supportsVision: true
+      }
+    ]
+  },
+  anthropic: {
+    id: "anthropic",
+    displayName: "Claude",
+    subtitle: "Claude 3 models",
+    clientType: "anthropic",
+    envVar: "ANTHROPIC_API_KEY",
+    keyPrefix: "sk-ant-",
+    keyPlaceholder: "sk-ant-...",
+    signupUrl: "https://console.anthropic.com/signup",
+    apiKeysUrl: "https://console.anthropic.com/settings/keys",
+    defaultModels: {
+      extraction: "claude-3-7-sonnet-20250219",
+      solution: "claude-3-7-sonnet-20250219",
+      debugging: "claude-3-7-sonnet-20250219"
+    },
+    models: [
+      {
+        id: "claude-3-7-sonnet-20250219",
+        name: "Claude 3.7 Sonnet",
+        description: "Best overall performance for coding and extraction",
+        supportsVision: true
+      },
+      {
+        id: "claude-3-5-sonnet-20241022",
+        name: "Claude 3.5 Sonnet",
+        description: "Balanced performance and speed",
+        supportsVision: true
+      },
+      {
+        id: "claude-3-opus-20240229",
+        name: "Claude 3 Opus",
+        description: "Top-level intelligence, fluency, and understanding",
+        supportsVision: true
+      }
+    ]
+  },
+  deepseek: {
+    id: "deepseek",
+    displayName: "DeepSeek",
+    subtitle: "DeepSeek V4 models",
+    clientType: "openai-compatible",
+    baseURL: "https://api.deepseek.com",
+    envVar: "DEEPSEEK_API_KEY",
+    keyPrefix: "sk-",
+    keyPlaceholder: "sk-... (or set DEEPSEEK_API_KEY)",
+    signupUrl: "https://platform.deepseek.com/",
+    apiKeysUrl: "https://platform.deepseek.com/api_keys",
+    defaultModels: {
+      extraction: "deepseek-flash",
+      solution: "deepseek-v4-pro",
+      debugging: "deepseek-flash"
+    },
+    models: [
+      {
+        id: "deepseek-flash",
+        name: "DeepSeek Flash (V4.1)",
+        description: "Fast multimodal model with native vision for screenshots and coding",
+        supportsVision: true
+      },
+      {
+        id: "deepseek-v4-pro",
+        name: "DeepSeek V4 Pro",
+        description: "Flagship reasoning & coding model (text-only; solution generation)",
+        supportsVision: false
+      }
+    ]
+  }
+};
+
+export function isValidProvider(value: unknown): value is APIProvider {
+  return (
+    typeof value === "string" &&
+    (SUPPORTED_PROVIDERS as readonly string[]).includes(value)
+  );
+}
+
+export function getProviderConfig(provider: APIProvider): ProviderConfig {
+  return PROVIDER_CONFIGS[provider];
+}
+
+export function isOpenAICompatibleProvider(provider: APIProvider): boolean {
+  return PROVIDER_CONFIGS[provider].clientType === "openai-compatible";
+}
+
+export function stageRequiresVision(stage: ModelStage): boolean {
+  return stage === "extraction" || stage === "debugging";
+}
+
+export function getModelsForStage(
+  provider: APIProvider,
+  stage: ModelStage
+): ProviderModelOption[] {
+  const config = PROVIDER_CONFIGS[provider];
+  if (stageRequiresVision(stage)) {
+    return config.models.filter((m) => m.supportsVision);
+  }
+  return config.models;
+}
+
+export function sanitizeModelForStage(
+  model: string | undefined,
+  provider: APIProvider,
+  stage: ModelStage
+): string {
+  const allowedModels = getModelsForStage(provider, stage);
+  if (model && allowedModels.some((m) => m.id === model)) {
+    return model;
+  }
+  return PROVIDER_CONFIGS[provider].defaultModels[stage];
+}
+
+export function resolveApiKey(
+  provider: APIProvider,
+  configuredApiKey?: string,
+  env: Record<string, string | undefined> = typeof process !== "undefined"
+    ? process.env
+    : {}
+): ResolvedApiKey {
+  const trimmedConfigured = configuredApiKey?.trim() || "";
+  if (trimmedConfigured.length > 0) {
+    return { apiKey: trimmedConfigured, source: "settings" };
+  }
+
+  const envVar = PROVIDER_CONFIGS[provider].envVar;
+  const trimmedEnv = env[envVar]?.trim() || "";
+  if (trimmedEnv.length > 0) {
+    return { apiKey: trimmedEnv, source: "env" };
+  }
+
+  return { apiKey: "", source: "none" };
+}
+
+export function isValidApiKeyFormatForProvider(
+  apiKey: string,
+  provider: APIProvider
+): boolean {
+  const trimmed = apiKey.trim();
+  if (!trimmed) {
+    return false;
+  }
+
+  if (provider === "openai" || provider === "deepseek") {
+    return /^sk-[a-zA-Z0-9_-]{20,}$/.test(trimmed);
+  }
+  if (provider === "anthropic") {
+    return /^sk-ant-[a-zA-Z0-9_-]{20,}$/.test(trimmed);
+  }
+  if (provider === "gemini") {
+    return trimmed.length >= 10;
+  }
+  return false;
+}
+
+export function getMissingKeyError(provider: APIProvider): string {
+  const cfg = PROVIDER_CONFIGS[provider];
+  return `${cfg.displayName} API key not configured. Enter your key in Settings or set the ${cfg.envVar} environment variable.`;
+}
+
+export function getInvalidKeyFormatError(provider: APIProvider): string {
+  const cfg = PROVIDER_CONFIGS[provider];
+  if (cfg.keyPrefix) {
+    return `Invalid ${cfg.displayName} API key format. ${cfg.displayName} API keys start with '${cfg.keyPrefix}'.`;
+  }
+  return `Invalid ${cfg.displayName} API key format.`;
+}
