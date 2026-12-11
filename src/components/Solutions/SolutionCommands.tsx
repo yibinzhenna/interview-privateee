@@ -15,9 +15,10 @@ export interface SolutionCommandsProps {
 
 const handleSignOut = async () => {
   try {
-    // Clear local storage and stored API key
+    // Clear local storage, reset Electron session state, and clear stored API key
     localStorage.clear()
     sessionStorage.clear()
+    await window.electronAPI.triggerReset()
     await window.electronAPI.updateConfig({ apiKey: "" })
     window.location.reload()
   } catch (err) {
