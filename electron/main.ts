@@ -39,7 +39,6 @@ const state = {
   PROCESSING_EVENTS: {
     UNAUTHORIZED: "processing-unauthorized",
     NO_SCREENSHOTS: "processing-no-screenshots",
-    OUT_OF_CREDITS: "out-of-credits",
     API_KEY_INVALID: "api-key-invalid",
     INITIAL_START: "initial-start",
     PROBLEM_EXTRACTED: "problem-extracted",
@@ -189,8 +188,6 @@ if (!gotTheLock) {
   })
 }
 
-// Auth callback removed as we no longer use Supabase authentication
-
 // Window management functions
 async function createWindow(): Promise<void> {
   if (state.mainWindow) {
@@ -296,8 +293,8 @@ async function createWindow(): Promise<void> {
     try {
       const parsedURL = new URL(url);
       const hostname = parsedURL.hostname;
-      const allowedHosts = ["google.com", "supabase.co"];
-      if (allowedHosts.includes(hostname) || hostname.endsWith(".google.com") || hostname.endsWith(".supabase.co")) {
+      const allowedHosts = ["google.com"];
+      if (allowedHosts.includes(hostname) || hostname.endsWith(".google.com")) {
         shell.openExternal(url);
         return { action: "deny" }; // Do not open this URL in a new Electron window
       }

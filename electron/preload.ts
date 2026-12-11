@@ -6,7 +6,6 @@ export const PROCESSING_EVENTS = {
   //global states
   UNAUTHORIZED: "procesing-unauthorized",
   NO_SCREENSHOTS: "processing-no-screenshots",
-  OUT_OF_CREDITS: "out-of-credits",
   API_KEY_INVALID: "api-key-invalid",
 
   //states for generating the initial solution
@@ -27,9 +26,6 @@ console.log("Preload script is running")
 
 const electronAPI = {
   // Original methods
-  openSubscriptionPortal: async (authData: { id: string; email: string }) => {
-    return ipcRenderer.invoke("open-subscription-portal", authData)
-  },
   openSettingsPortal: () => ipcRenderer.invoke("open-settings-portal"),
   updateContentDimensions: (dimensions: { width: number; height: number }) =>
     ipcRenderer.invoke("update-content-dimensions", dimensions),
@@ -112,13 +108,6 @@ const electronAPI = {
       ipcRenderer.removeListener(PROCESSING_EVENTS.NO_SCREENSHOTS, subscription)
     }
   },
-  onOutOfCredits: (callback: () => void) => {
-    const subscription = () => callback()
-    ipcRenderer.on(PROCESSING_EVENTS.OUT_OF_CREDITS, subscription)
-    return () => {
-      ipcRenderer.removeListener(PROCESSING_EVENTS.OUT_OF_CREDITS, subscription)
-    }
-  },
   onProblemExtracted: (callback: (data: any) => void) => {
     const subscription = (_: any, data: any) => callback(data)
     ipcRenderer.on(PROCESSING_EVENTS.PROBLEM_EXTRACTED, subscription)
@@ -156,20 +145,6 @@ const electronAPI = {
   triggerMoveRight: () => ipcRenderer.invoke("trigger-move-right"),
   triggerMoveUp: () => ipcRenderer.invoke("trigger-move-up"),
   triggerMoveDown: () => ipcRenderer.invoke("trigger-move-down"),
-  onSubscriptionUpdated: (callback: () => void) => {
-    const subscription = () => callback()
-    ipcRenderer.on("subscription-updated", subscription)
-    return () => {
-      ipcRenderer.removeListener("subscription-updated", subscription)
-    }
-  },
-  onSubscriptionPortalClosed: (callback: () => void) => {
-    const subscription = () => callback()
-    ipcRenderer.on("subscription-portal-closed", subscription)
-    return () => {
-      ipcRenderer.removeListener("subscription-portal-closed", subscription)
-    }
-  },
   onReset: (callback: () => void) => {
     const subscription = () => callback()
     ipcRenderer.on(PROCESSING_EVENTS.RESET, subscription)
@@ -191,14 +166,6 @@ const electronAPI = {
     ipcRenderer.on("update-downloaded", subscription)
     return () => {
       ipcRenderer.removeListener("update-downloaded", subscription)
-    }
-  },
-  decrementCredits: () => ipcRenderer.invoke("decrement-credits"),
-  onCreditsUpdated: (callback: (credits: number) => void) => {
-    const subscription = (_event: any, credits: number) => callback(credits)
-    ipcRenderer.on("credits-updated", subscription)
-    return () => {
-      ipcRenderer.removeListener("credits-updated", subscription)
     }
   },
   getPlatform: () => process.platform,

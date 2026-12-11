@@ -1,18 +1,16 @@
-// file: src/components/SubscribedApp.tsx
+// file: src/_pages/MainApp.tsx
 import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
 import Queue from "../_pages/Queue"
 import Solutions from "../_pages/Solutions"
 import { useToast } from "../contexts/toast"
 
-interface SubscribedAppProps {
-  credits: number
+interface MainAppProps {
   currentLanguage: string
   setLanguage: (language: string) => void
 }
 
-const SubscribedApp: React.FC<SubscribedAppProps> = ({
-  credits,
+const MainApp: React.FC<MainAppProps> = ({
   currentLanguage,
   setLanguage
 }) => {
@@ -139,14 +137,12 @@ const SubscribedApp: React.FC<SubscribedAppProps> = ({
       {view === "queue" ? (
         <Queue
           setView={setView}
-          credits={credits}
           currentLanguage={currentLanguage}
           setLanguage={setLanguage}
         />
       ) : view === "solutions" ? (
         <Solutions
           setView={setView}
-          credits={credits}
           currentLanguage={currentLanguage}
           setLanguage={setLanguage}
         />
@@ -155,4 +151,4 @@ const SubscribedApp: React.FC<SubscribedAppProps> = ({
   )
 }
 
-export default SubscribedApp
+export default MainApp

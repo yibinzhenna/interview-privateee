@@ -162,19 +162,6 @@ export class ProcessingHelper {
     throw new Error("App failed to initialize after 5 seconds")
   }
 
-  private async getCredits(): Promise<number> {
-    const mainWindow = this.deps.getMainWindow()
-    if (!mainWindow) return 999 // Unlimited credits in this version
-
-    try {
-      await this.waitForInitialization(mainWindow)
-      return 999 // Always return sufficient credits to work
-    } catch (error) {
-      console.error("Error getting credits:", error)
-      return 999 // Unlimited credits as fallback
-    }
-  }
-
   private async getLanguage(): Promise<string> {
     try {
       // Get language from config
