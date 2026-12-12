@@ -2,7 +2,7 @@
 
 import path from "node:path";
 import fs from "node:fs";
-import { app } from "electron";
+import { app, nativeImage } from "electron";
 import { v4 as uuidv4 } from "uuid";
 import { execFile } from "child_process";
 import { promisify } from "util";
@@ -15,6 +15,10 @@ export class ScreenshotHelper {
   private screenshotQueue: string[] = [];
   private extraScreenshotQueue: string[] = [];
   private readonly MAX_SCREENSHOTS = 5;
+  private readonly MAX_IMAGE_WIDTH = 1600;
+  private readonly PREVIEW_MAX_WIDTH = 480;
+  private readonly JPEG_QUALITY = 80;
+  private readonly previewCache = new Map<string, string>();
 
   private readonly screenshotDir: string;
   private readonly extraScreenshotDir: string;
@@ -69,7 +73,7 @@ export class ScreenshotHelper {
       if (fs.existsSync(this.screenshotDir)) {
         const files = fs
           .readdirSync(this.screenshotDir)
-          .filter((file) => file.endsWith(".png"))
+          .filter((file) => file.endsWith(".png") || file.endsWith(".jpg"))
           .map((file) => path.join(this.screenshotDir, file));
 
         // Delete each screenshot file
@@ -87,7 +91,7 @@ export class ScreenshotHelper {
       if (fs.existsSync(this.extraScreenshotDir)) {
         const files = fs
           .readdirSync(this.extraScreenshotDir)
-          .filter((file) => file.endsWith(".png"))
+          .filter((file) => file.endsWith(".png") || file.endsWith(".jpg"))
           .map((file) => path.join(this.extraScreenshotDir, file));
 
         // Delete each screenshot file
@@ -134,6 +138,7 @@ export class ScreenshotHelper {
   public clearQueues(): void {
     // Clear screenshotQueue
     this.screenshotQueue.forEach((screenshotPath) => {
+      this.previewCache.delete(screenshotPath);
       fs.unlink(screenshotPath, (err) => {
         if (err)
           console.error(`Error deleting screenshot at ${screenshotPath}:`, err);
@@ -143,6 +148,7 @@ export class ScreenshotHelper {
 
     // Clear extraScreenshotQueue
     this.extraScreenshotQueue.forEach((screenshotPath) => {
+      this.previewCache.delete(screenshotPath);
       fs.unlink(screenshotPath, (err) => {
         if (err)
           console.error(
@@ -152,6 +158,52 @@ export class ScreenshotHelper {
       });
     });
     this.extraScreenshotQueue = [];
+  }
+
+  private optimizeScreenshotBuffer(rawBuffer: Buffer): {
+    buffer: Buffer;
+    ext: ".jpg" | ".png";
+    previewDataUrl: string;
+  } {
+    try {
+      const image = nativeImage.createFromBuffer(rawBuffer);
+      if (!image.isEmpty()) {
+        const size = image.getSize();
+        const resized =
+          size.width > this.MAX_IMAGE_WIDTH
+            ? image.resize({ width: this.MAX_IMAGE_WIDTH, quality: "good" })
+            : image;
+        const jpegBuffer = resized.toJPEG(this.JPEG_QUALITY);
+
+        const previewImage =
+          size.width > this.PREVIEW_MAX_WIDTH
+            ? image.resize({ width: this.PREVIEW_MAX_WIDTH, quality: "good" })
+            : resized;
+        const previewBuffer = previewImage.toJPEG(75);
+        const previewDataUrl =
+          previewBuffer.length > 0
+            ? `data:image/jpeg;base64,${previewBuffer.toString("base64")}`
+            : `data:image/png;base64,${rawBuffer.toString("base64")}`;
+
+        if (jpegBuffer.length > 0 && jpegBuffer.length < rawBuffer.length) {
+          console.log(
+            `Compressed screenshot: ${rawBuffer.length} -> ${jpegBuffer.length} bytes (${Math.round(
+              (1 - jpegBuffer.length / rawBuffer.length) * 100
+            )}% smaller)`
+          );
+          return { buffer: jpegBuffer, ext: ".jpg", previewDataUrl };
+        }
+        return { buffer: rawBuffer, ext: ".png", previewDataUrl };
+      }
+    } catch (error) {
+      console.warn("Screenshot compression failed, using original PNG:", error);
+    }
+
+    return {
+      buffer: rawBuffer,
+      ext: ".png",
+      previewDataUrl: `data:image/png;base64,${rawBuffer.toString("base64")}`,
+    };
   }
 
   private async captureScreenshot(): Promise<Buffer> {
@@ -307,19 +359,23 @@ export class ScreenshotHelper {
         throw new Error("Screenshot capture returned empty buffer");
       }
 
+      const optimized = this.optimizeScreenshotBuffer(screenshotBuffer);
+
       // Save and manage the screenshot based on current view
       if (this.view === "queue") {
-        screenshotPath = path.join(this.screenshotDir, `${uuidv4()}.png`);
+        screenshotPath = path.join(this.screenshotDir, `${uuidv4()}${optimized.ext}`);
         const screenshotDir = path.dirname(screenshotPath);
         if (!fs.existsSync(screenshotDir)) {
           fs.mkdirSync(screenshotDir, { recursive: true });
         }
-        await fs.promises.writeFile(screenshotPath, screenshotBuffer);
+        await fs.promises.writeFile(screenshotPath, optimized.buffer);
+        this.previewCache.set(screenshotPath, optimized.previewDataUrl);
         console.log("Adding screenshot to main queue:", screenshotPath);
         this.screenshotQueue.push(screenshotPath);
         if (this.screenshotQueue.length > this.MAX_SCREENSHOTS) {
           const removedPath = this.screenshotQueue.shift();
           if (removedPath) {
+            this.previewCache.delete(removedPath);
             try {
               await fs.promises.unlink(removedPath);
               console.log(
@@ -333,17 +389,19 @@ export class ScreenshotHelper {
         }
       } else {
         // In solutions view, only add to extra queue
-        screenshotPath = path.join(this.extraScreenshotDir, `${uuidv4()}.png`);
+        screenshotPath = path.join(this.extraScreenshotDir, `${uuidv4()}${optimized.ext}`);
         const screenshotDir = path.dirname(screenshotPath);
         if (!fs.existsSync(screenshotDir)) {
           fs.mkdirSync(screenshotDir, { recursive: true });
         }
-        await fs.promises.writeFile(screenshotPath, screenshotBuffer);
+        await fs.promises.writeFile(screenshotPath, optimized.buffer);
+        this.previewCache.set(screenshotPath, optimized.previewDataUrl);
         console.log("Adding screenshot to extra queue:", screenshotPath);
         this.extraScreenshotQueue.push(screenshotPath);
         if (this.extraScreenshotQueue.length > this.MAX_SCREENSHOTS) {
           const removedPath = this.extraScreenshotQueue.shift();
           if (removedPath) {
+            this.previewCache.delete(removedPath);
             try {
               await fs.promises.unlink(removedPath);
               console.log(
@@ -369,6 +427,11 @@ export class ScreenshotHelper {
   }
 
   public async getImagePreview(filepath: string): Promise<string> {
+    const cached = this.previewCache.get(filepath);
+    if (cached) {
+      return cached;
+    }
+
     try {
       if (!fs.existsSync(filepath)) {
         console.error(`Image file not found: ${filepath}`);
@@ -376,7 +439,12 @@ export class ScreenshotHelper {
       }
 
       const data = await fs.promises.readFile(filepath);
-      return `data:image/png;base64,${data.toString("base64")}`;
+      const mimeType = filepath.toLowerCase().endsWith(".jpg")
+        ? "image/jpeg"
+        : "image/png";
+      const dataUrl = `data:${mimeType};base64,${data.toString("base64")}`;
+      this.previewCache.set(filepath, dataUrl);
+      return dataUrl;
     } catch (error) {
       console.error("Error reading image:", error);
       return "";
@@ -384,20 +452,21 @@ export class ScreenshotHelper {
   }
 
   public async deleteScreenshot(
-    path: string
+    filepath: string
   ): Promise<{ success: boolean; error?: string }> {
     try {
-      if (fs.existsSync(path)) {
-        await fs.promises.unlink(path);
+      this.previewCache.delete(filepath);
+      if (fs.existsSync(filepath)) {
+        await fs.promises.unlink(filepath);
       }
 
       if (this.view === "queue") {
         this.screenshotQueue = this.screenshotQueue.filter(
-          (filePath) => filePath !== path
+          (filePath) => filePath !== filepath
         );
       } else {
         this.extraScreenshotQueue = this.extraScreenshotQueue.filter(
-          (filePath) => filePath !== path
+          (filePath) => filePath !== filepath
         );
       }
       return { success: true };
@@ -410,6 +479,7 @@ export class ScreenshotHelper {
   public clearExtraScreenshotQueue(): void {
     // Clear extraScreenshotQueue
     this.extraScreenshotQueue.forEach((screenshotPath) => {
+      this.previewCache.delete(screenshotPath);
       if (fs.existsSync(screenshotPath)) {
         fs.unlink(screenshotPath, (err) => {
           if (err)

@@ -1,8 +1,7 @@
 // Solutions.tsx
 import React, { useState, useEffect, useRef } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Prism as SyntaxHighlighter } from "react-syntax-highlighter"
-import { dracula } from "react-syntax-highlighter/dist/esm/styles/prism"
+import { SyntaxHighlighter, dracula } from "../components/shared/CodeHighlighter"
 
 import ScreenshotQueue from "../components/Queue/ScreenshotQueue"
 

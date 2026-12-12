@@ -4,10 +4,15 @@ import { OpenAI } from "openai";
 import {
   buildDebugRequest,
   buildExtractionRequest,
+  buildSinglePassRequest,
   buildSolutionRequest,
+  canUseSinglePassSolve,
   createOpenAIClientOptions,
+  detectImageMimeType,
   formatOpenAICompatibleError,
-  parseSolutionResponse
+  parseSinglePassResponse,
+  parseSolutionResponse,
+  toImageDataUrl
 } from "../electron/openaiRequestBuilder";
 
 test("createOpenAIClientOptions sets DeepSeek baseURL and leaves OpenAI default unset", () => {
@@ -172,4 +177,109 @@ test("formatOpenAICompatibleError produces clear DeepSeek error messages for 401
     formatOpenAICompatibleError({ status: 500 }, "deepseek"),
     /DeepSeek server error/
   );
+});
+
+test("detectImageMimeType and toImageDataUrl handle JPEG and PNG payloads", () => {
+  assert.equal(detectImageMimeType("/9j/4AAQSkZJRgABAQAAAQABAAD"), "image/jpeg");
+  assert.equal(detectImageMimeType("iVBORw0KGgoAAAANSUhEUg=="), "image/png");
+  assert.equal(
+    toImageDataUrl("/9j/4AAQ"),
+    "data:image/jpeg;base64,/9j/4AAQ"
+  );
+  assert.equal(
+    toImageDataUrl("iVBORw0K"),
+    "data:image/png;base64,iVBORw0K"
+  );
+  assert.equal(
+    toImageDataUrl("data:image/jpeg;base64,/9j/4AAQ"),
+    "data:image/jpeg;base64,/9j/4AAQ"
+  );
+
+  const jpegExtraction = buildExtractionRequest({
+    provider: "deepseek",
+    model: "deepseek-flash",
+    language: "python",
+    imageDataList: ["/9j/4AAQ"]
+  });
+  assert.deepEqual(jpegExtraction.response_format, { type: "json_object" });
+  const content = jpegExtraction.messages[1].content;
+  assert.ok(Array.isArray(content));
+  assert.equal(content[1].type, "image_url");
+  if (content[1].type === "image_url") {
+    assert.equal(content[1].image_url.url, "data:image/jpeg;base64,/9j/4AAQ");
+  }
+});
+
+test("single-pass solve eligibility, request building, and response parsing", () => {
+  assert.equal(canUseSinglePassSolve("openai", "gpt-4o", "gpt-4o"), true);
+  assert.equal(canUseSinglePassSolve("deepseek", "deepseek-flash", "deepseek-flash"), true);
+  assert.equal(canUseSinglePassSolve("deepseek", "deepseek-flash", "deepseek-v4-pro"), false);
+  assert.equal(canUseSinglePassSolve("gemini", "gemini-2.0-flash", "gemini-2.0-flash"), false);
+
+  const req = buildSinglePassRequest({
+    provider: "deepseek",
+    model: "deepseek-flash",
+    language: "python",
+    imageDataList: ["/9j/4AAQ"]
+  });
+  assert.equal(req.model, "deepseek-flash");
+  assert.deepEqual(req.response_format, { type: "json_object" });
+
+  const parsed = parseSinglePassResponse(
+    JSON.stringify({
+      problem_statement: "Two Sum",
+      constraints: "2 <= n <= 10^4",
+      example_input: "[2,7,11,15], 9",
+      example_output: "[0,1]",
+      code: "def two_sum(nums, target):\n    return [0, 1]",
+      thoughts: ["Use a hash map for O(1) lookup."],
+      time_complexity: "O(n) because we traverse the array once.",
+      space_complexity: "O(n) for storing seen numbers."
+    })
+  );
+  assert.ok(parsed);
+  assert.equal(parsed.problemInfo.problem_statement, "Two Sum");
+  assert.match(parsed.solution.code, /def two_sum/);
+  assert.equal(parsed.solution.thoughts.length, 1);
+
+  assert.equal(parseSinglePassResponse("not valid json"), null);
+  assert.equal(parseSinglePassResponse(JSON.stringify({ problem_statement: "Only statement" })), null);
+});
+
+test("OpenAI SDK streams solution chunks cleanly against mocked SSE endpoint", async () => {
+  const sseChunks = [
+    'data: {"id":"cmpl-1","object":"chat.completion.chunk","created":1730000000,"model":"deepseek-v4-pro","choices":[{"index":0,"delta":{"content":"```python\\ndef solve():\\n"},"finish_reason":null}]}\n\n',
+    'data: {"id":"cmpl-1","object":"chat.completion.chunk","created":1730000000,"model":"deepseek-v4-pro","choices":[{"index":0,"delta":{"content":"    return 42\\n```\\nTime complexity: O(1).\\nSpace complexity: O(1)."},"finish_reason":"stop"}]}\n\n',
+    "data: [DONE]\n\n"
+  ].join("");
+
+  const mockFetch = async (): Promise<Response> =>
+    new Response(sseChunks, {
+      status: 200,
+      headers: { "content-type": "text/event-stream" }
+    });
+
+  const client = new OpenAI(
+    createOpenAIClientOptions("deepseek", "sk-deepseek-stream-test-1234567890", {
+      fetch: mockFetch as unknown as typeof fetch
+    })
+  );
+
+  const req = buildSolutionRequest({
+    provider: "deepseek",
+    model: "deepseek-v4-pro",
+    problemInfo: { problem_statement: "Return 42." },
+    language: "python"
+  });
+
+  const stream = await client.chat.completions.create({ ...req, stream: true });
+  let full = "";
+  for await (const chunk of stream) {
+    full += chunk.choices[0]?.delta?.content || "";
+  }
+
+  const parsed = parseSolutionResponse(full);
+  assert.match(parsed.code, /return 42/);
+  assert.match(parsed.time_complexity, /O\(1\)/);
+  assert.match(parsed.space_complexity, /O\(1\)/);
 });
