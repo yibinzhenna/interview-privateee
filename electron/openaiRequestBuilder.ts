@@ -165,8 +165,10 @@ export function buildSinglePassRequest(params: {
 
 export function parseSinglePassResponse(content: string): SinglePassResult | null {
   try {
-    const cleaned = content.replace(/```json|```/g, "").trim();
-    const parsed = JSON.parse(cleaned) as Record<string, unknown>;
+    const trimmed = content.trim();
+    const fenceMatch = trimmed.match(/^```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i);
+    const jsonText = fenceMatch ? fenceMatch[1].trim() : trimmed;
+    const parsed = JSON.parse(jsonText) as Record<string, unknown>;
     const problemStatement =
       typeof parsed.problem_statement === "string"
         ? parsed.problem_statement.trim()

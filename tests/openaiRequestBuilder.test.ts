@@ -242,6 +242,19 @@ test("single-pass solve eligibility, request building, and response parsing", ()
   assert.match(parsed.solution.code, /def two_sum/);
   assert.equal(parsed.solution.thoughts.length, 1);
 
+  const withBackticks = parseSinglePassResponse(
+    JSON.stringify({
+      problem_statement: "Format markdown",
+      code: 'def wrap(s):\n    return "```" + s + "```"',
+      thoughts: ["Preserve literal triple backticks in code strings."]
+    })
+  );
+  assert.ok(withBackticks);
+  assert.equal(
+    withBackticks.solution.code,
+    'def wrap(s):\n    return "```" + s + "```"'
+  );
+
   assert.equal(parseSinglePassResponse("not valid json"), null);
   assert.equal(parseSinglePassResponse(JSON.stringify({ problem_statement: "Only statement" })), null);
 });
