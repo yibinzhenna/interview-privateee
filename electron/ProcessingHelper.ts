@@ -15,10 +15,14 @@ import {
 import {
   buildDebugRequest,
   buildExtractionRequest,
+  buildSinglePassRequest,
   buildSolutionPrompt,
   buildSolutionRequest,
+  canUseSinglePassSolve,
   createOpenAIClientOptions,
+  detectImageMimeType,
   formatOpenAICompatibleError,
+  parseSinglePassResponse,
   parseSolutionResponse
 } from "./openaiRequestBuilder"
 
@@ -479,6 +483,43 @@ export class ProcessingHelper {
           }
         }
 
+        // Fast single-pass extract+solve when extraction & solution share the same vision model
+        if (
+          canUseSinglePassSolve(
+            config.apiProvider,
+            config.extractionModel,
+            config.solutionModel
+          )
+        ) {
+          const singlePassRequest = buildSinglePassRequest({
+            provider: config.apiProvider,
+            model: config.extractionModel,
+            language,
+            imageDataList
+          });
+          const singlePassResponse =
+            await this.openaiClient.chat.completions.create(singlePassRequest, {
+              signal
+            });
+          const singlePassContent =
+            singlePassResponse.choices[0]?.message?.content || "";
+          const parsedSinglePass = parseSinglePassResponse(singlePassContent);
+          if (parsedSinglePass) {
+            this.deps.setProblemInfo(parsedSinglePass.problemInfo);
+            if (mainWindow) {
+              mainWindow.webContents.send(
+                this.deps.PROCESSING_EVENTS.PROBLEM_EXTRACTED,
+                parsedSinglePass.problemInfo
+              );
+              mainWindow.webContents.send("processing-status", {
+                message: "Solution generated in single pass.",
+                progress: 100
+              });
+            }
+            return { success: true, data: parsedSinglePass.solution };
+          }
+        }
+
         const extractionRequest = buildExtractionRequest({
           provider: config.apiProvider,
           model: config.extractionModel,
@@ -528,7 +569,7 @@ export class ProcessingHelper {
                 },
                 ...imageDataList.map(data => ({
                   inlineData: {
-                    mimeType: "image/png",
+                    mimeType: detectImageMimeType(data),
                     data: data
                   }
                 }))
@@ -588,7 +629,7 @@ export class ProcessingHelper {
                   type: "image" as const,
                   source: {
                     type: "base64" as const,
-                    media_type: "image/png" as const,
+                    media_type: detectImageMimeType(data),
                     data: data
                   }
                 }))
@@ -740,12 +781,41 @@ export class ProcessingHelper {
           language
         });
 
-        const solutionResponse = await this.openaiClient.chat.completions.create(
-          solutionRequest,
+        // Stream tokens to reduce time-to-first-token and emit incremental status
+        const stream = await this.openaiClient.chat.completions.create(
+          { ...solutionRequest, stream: true },
           { signal }
         );
-
-        responseContent = solutionResponse.choices[0].message.content || "";
+        let lastProgressEmit = 0;
+        let receivedChars = 0;
+        for await (const chunk of stream) {
+          if (signal.aborted) {
+            return {
+              success: false,
+              error: "Processing was canceled by the user."
+            };
+          }
+          const delta = chunk.choices[0]?.delta?.content;
+          if (delta) {
+            responseContent += delta;
+            receivedChars += delta.length;
+            const now = Date.now();
+            if (mainWindow && now - lastProgressEmit >= 300) {
+              lastProgressEmit = now;
+              const progress = Math.min(95, 60 + Math.floor(receivedChars / 80));
+              mainWindow.webContents.send("processing-status", {
+                message: "Streaming solution...",
+                progress
+              });
+            }
+          }
+        }
+        if (signal.aborted) {
+          return {
+            success: false,
+            error: "Processing was canceled by the user."
+          };
+        }
       } else if (config.apiProvider === "gemini")  {
         // Gemini processing
         if (!this.geminiApiKey) {
@@ -979,7 +1049,7 @@ If you include code examples, use proper markdown code blocks with language spec
                 { text: debugPrompt },
                 ...imageDataList.map(data => ({
                   inlineData: {
-                    mimeType: "image/png",
+                    mimeType: detectImageMimeType(data),
                     data: data
                   }
                 }))
@@ -1065,7 +1135,7 @@ If you include code examples, use proper markdown code blocks with language spec
                   type: "image" as const,
                   source: {
                     type: "base64" as const,
-                    media_type: "image/png" as const, 
+                    media_type: detectImageMimeType(data), 
                     data: data
                   }
                 }))

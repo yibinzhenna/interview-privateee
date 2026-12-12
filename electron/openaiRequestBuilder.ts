@@ -25,6 +25,48 @@ export interface FormattedSolution {
   space_complexity: string;
 }
 
+export interface SinglePassResult {
+  problemInfo: ProblemInfo;
+  solution: FormattedSolution;
+}
+
+export function detectImageMimeType(base64Data: string): "image/jpeg" | "image/png" {
+  const trimmed = base64Data.trim();
+  if (trimmed.startsWith("data:image/jpeg;base64,") || trimmed.startsWith("/9j/")) {
+    return "image/jpeg";
+  }
+  return "image/png";
+}
+
+export function toImageDataUrl(base64Data: string): string {
+  const trimmed = base64Data.trim();
+  if (trimmed.startsWith("data:image/")) {
+    return trimmed;
+  }
+  return `data:${detectImageMimeType(trimmed)};base64,${trimmed}`;
+}
+
+export function canUseSinglePassSolve(
+  provider: APIProvider,
+  extractionModel?: string,
+  solutionModel?: string
+): boolean {
+  if (!isOpenAICompatibleProvider(provider)) {
+    return false;
+  }
+  const effectiveExtraction = sanitizeModelForStage(
+    extractionModel,
+    provider,
+    "extraction"
+  );
+  const effectiveSolution = sanitizeModelForStage(
+    solutionModel,
+    provider,
+    "solution"
+  );
+  return effectiveExtraction === effectiveSolution;
+}
+
 export function createOpenAIClientOptions(
   provider: APIProvider,
   apiKey: string,
@@ -75,14 +117,103 @@ export function buildExtractionRequest(params: {
           },
           ...params.imageDataList.map((data) => ({
             type: "image_url" as const,
-            image_url: { url: `data:image/png;base64,${data}` }
+            image_url: { url: toImageDataUrl(data) }
           }))
         ]
       }
     ],
+    response_format: { type: "json_object" },
     max_tokens: 4000,
     temperature: 0.2
   };
+}
+
+export function buildSinglePassRequest(params: {
+  provider: APIProvider;
+  model?: string;
+  language: string;
+  imageDataList: string[];
+}): ChatCompletionCreateParamsNonStreaming {
+  const model = sanitizeModelForStage(params.model, params.provider, "extraction");
+  return {
+    model,
+    messages: [
+      {
+        role: "system",
+        content:
+          "You are an expert coding interview assistant. Analyze the coding problem screenshots and return a single JSON object with keys: problem_statement (string), constraints (string), example_input (string), example_output (string), code (string containing only the optimal implementation in the requested language), thoughts (array of short insight strings), time_complexity (string with Big-O and 2-sentence explanation), space_complexity (string with Big-O and 2-sentence explanation). Return valid JSON only."
+      },
+      {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: `Extract the coding problem from these screenshots and generate an optimal ${params.language} solution in the required JSON format.`
+          },
+          ...params.imageDataList.map((data) => ({
+            type: "image_url" as const,
+            image_url: { url: toImageDataUrl(data) }
+          }))
+        ]
+      }
+    ],
+    response_format: { type: "json_object" },
+    max_tokens: 4000,
+    temperature: 0.2
+  };
+}
+
+export function parseSinglePassResponse(content: string): SinglePassResult | null {
+  try {
+    const trimmed = content.trim();
+    const fenceMatch = trimmed.match(/^```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i);
+    const jsonText = fenceMatch ? fenceMatch[1].trim() : trimmed;
+    const parsed = JSON.parse(jsonText) as Record<string, unknown>;
+    const problemStatement =
+      typeof parsed.problem_statement === "string"
+        ? parsed.problem_statement.trim()
+        : "";
+    const code = typeof parsed.code === "string" ? parsed.code.trim() : "";
+
+    if (!problemStatement || !code) {
+      return null;
+    }
+
+    const thoughts = Array.isArray(parsed.thoughts)
+      ? parsed.thoughts
+          .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+          .map((item) => item.trim())
+      : [];
+
+    return {
+      problemInfo: {
+        problem_statement: problemStatement,
+        constraints:
+          typeof parsed.constraints === "string" ? parsed.constraints : "",
+        example_input:
+          typeof parsed.example_input === "string" ? parsed.example_input : "",
+        example_output:
+          typeof parsed.example_output === "string" ? parsed.example_output : ""
+      },
+      solution: {
+        code,
+        thoughts:
+          thoughts.length > 0
+            ? thoughts
+            : ["Optimal solution generated from the problem screenshots."],
+        time_complexity:
+          typeof parsed.time_complexity === "string" && parsed.time_complexity.trim()
+            ? parsed.time_complexity.trim()
+            : "Complexity not provided.",
+        space_complexity:
+          typeof parsed.space_complexity === "string" && parsed.space_complexity.trim()
+            ? parsed.space_complexity.trim()
+            : "Complexity not provided."
+      }
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function buildSolutionPrompt(
@@ -191,7 +322,7 @@ If you include code examples, use proper markdown code blocks with language spec
           },
           ...params.imageDataList.map((data) => ({
             type: "image_url" as const,
-            image_url: { url: `data:image/png;base64,${data}` }
+            image_url: { url: toImageDataUrl(data) }
           }))
         ]
       }
