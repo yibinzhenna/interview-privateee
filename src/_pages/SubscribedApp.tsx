@@ -44,45 +44,55 @@ const SubscribedApp: React.FC<SubscribedAppProps> = ({
     }
   }, [])
 
-  // Dynamically update the window size
+  // Dynamically update the window size (rAF-throttled and deduplicated)
   useEffect(() => {
     if (!containerRef.current) return
 
-    const updateDimensions = () => {
+    let rafId: number | null = null
+    let lastWidth = 0
+    let lastHeight = 0
+
+    const flushDimensions = () => {
+      rafId = null
       if (!containerRef.current) return
       const height = containerRef.current.scrollHeight || 600
       const width = containerRef.current.scrollWidth || 800
-      window.electronAPI?.updateContentDimensions({ width, height })
+      if (width !== lastWidth || height !== lastHeight) {
+        lastWidth = width
+        lastHeight = height
+        window.electronAPI?.updateContentDimensions({ width, height })
+      }
+    }
+
+    const scheduleUpdate = () => {
+      if (rafId === null) {
+        rafId = requestAnimationFrame(flushDimensions)
+      }
     }
 
     // Force initial dimension update immediately
-    updateDimensions()
-    
-    // Set a fallback timer to ensure dimensions are set even if content isn't fully loaded
-    const fallbackTimer = setTimeout(() => {
-      window.electronAPI?.updateContentDimensions({ width: 800, height: 600 })
-    }, 500)
+    flushDimensions()
 
-    const resizeObserver = new ResizeObserver(updateDimensions)
+    // Fallback timer in case content finishes mounting after initial paint
+    const fallbackTimer = setTimeout(scheduleUpdate, 500)
+
+    const resizeObserver = new ResizeObserver(scheduleUpdate)
     resizeObserver.observe(containerRef.current)
 
-    // Also watch DOM changes
-    const mutationObserver = new MutationObserver(updateDimensions)
+    // Watch structural DOM changes without noisy attribute/characterData churn
+    const mutationObserver = new MutationObserver(scheduleUpdate)
     mutationObserver.observe(containerRef.current, {
       childList: true,
-      subtree: true,
-      attributes: true,
-      characterData: true
+      subtree: true
     })
-
-    // Do another update after a delay to catch any late-loading content
-    const delayedUpdate = setTimeout(updateDimensions, 1000)
 
     return () => {
       resizeObserver.disconnect()
       mutationObserver.disconnect()
       clearTimeout(fallbackTimer)
-      clearTimeout(delayedUpdate)
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId)
+      }
     }
   }, [view])
 
