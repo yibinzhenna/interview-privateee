@@ -802,6 +802,12 @@ export class ProcessingHelper {
         let lastProgressEmit = 0;
         let receivedChars = 0;
         for await (const chunk of stream) {
+          if (signal.aborted) {
+            return {
+              success: false,
+              error: "Processing was canceled by the user."
+            };
+          }
           const delta = chunk.choices[0]?.delta?.content;
           if (delta) {
             responseContent += delta;
@@ -816,6 +822,12 @@ export class ProcessingHelper {
               });
             }
           }
+        }
+        if (signal.aborted) {
+          return {
+            success: false,
+            error: "Processing was canceled by the user."
+          };
         }
       } else if (config.apiProvider === "gemini")  {
         // Gemini processing
