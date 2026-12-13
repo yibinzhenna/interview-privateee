@@ -151,3 +151,18 @@ test("runProgram enforces the timeout and hides the parent environment", async (
   const slow = await runProgram("javascript", "while (true) {}", { timeoutMs: 300 });
   assert.equal(slow?.timedOut, true);
 });
+
+test("numeric example values from extraction do not skip verification", async () => {
+  const model = fakeModel(GOOD);
+  const result = await verifyAndRepair({
+    problemInfo: {
+      problem_statement: "Add 1 and 2, then 5 and 7.",
+      example_input: 12 as unknown as string,
+      example_output: 3 as unknown as string
+    },
+    language: "javascript",
+    solution: solution(GOOD),
+    complete: model.complete
+  });
+  assert.equal(result.verification.status, "passed");
+});

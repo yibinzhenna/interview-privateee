@@ -56,8 +56,11 @@ export function isVerifiableLanguage(language: string): boolean {
 }
 
 export function hasExamples(problemInfo: ProblemInfo): boolean {
+  // Extraction JSON is not validated, so the values may be numbers or arrays.
+  const text = (value: unknown) =>
+    value == null ? "" : typeof value === "string" ? value : JSON.stringify(value);
   return Boolean(
-    problemInfo.example_input?.trim() && problemInfo.example_output?.trim()
+    text(problemInfo.example_input).trim() && text(problemInfo.example_output).trim()
   );
 }
 
