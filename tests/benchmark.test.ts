@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { BENCHMARK_PROBLEMS } from "../benchmark/problems";
 import {
@@ -19,6 +20,19 @@ const twoSum = BENCHMARK_PROBLEMS.find((problem) => problem.id === "two-sum")!;
 const ran = (stdout: string, extra = {}) => ({ stdout, stderr: "", timedOut: false, exitCode: 0, ...extra });
 const printed = (values: unknown[]) =>
   ran(`debug\n__BENCHMARK_RESULTS__${JSON.stringify(values.map((value) => ({ ok: true, value })))}\n`);
+
+for (const value of ["-1", "0.5", "0", "abc", "", undefined]) {
+  test(`the benchmark CLI rejects --concurrency ${JSON.stringify(value)} before running jobs`, () => {
+    const args = [require.resolve("../benchmark/run"), "--mock", "--languages", "javascript", "--limit", "3", "--concurrency"];
+    if (value !== undefined) args.push(value);
+    const result = spawnSync(process.execPath, args, { encoding: "utf8" });
+
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /^--concurrency must be a positive integer\.\r?\n$/);
+    assert.equal(result.stdout, "");
+  });
+}
 
 test("the suite has at least 50 well-formed problems with unique ids", () => {
   assert.ok(BENCHMARK_PROBLEMS.length >= 50);
