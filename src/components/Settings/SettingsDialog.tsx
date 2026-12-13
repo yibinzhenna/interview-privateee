@@ -628,7 +628,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
                 Check solutions against the examples
               </span>
               <span className="block text-xs text-white/60">
-                Runs the generated Python, JavaScript, or Ruby code on this
+                Runs the generated Python, JavaScript, Ruby, Java, C++, or Go code on this
                 computer against the problem's examples and repairs it if one
                 fails. Uses one to three extra model calls.
                 {sandboxed === true &&

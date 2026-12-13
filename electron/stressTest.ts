@@ -4,6 +4,7 @@ import type { ProblemInfo } from "./openaiRequestBuilder";
 import {
   exampleText,
   extractCodeBlock,
+  harnessPlacement,
   isVerifiableLanguage,
   runProgram
 } from "./solutionVerifier";
@@ -32,7 +33,7 @@ export function buildStressPrompt(
   language: string,
   code: string
 ): string {
-  return `Write a randomized stress test in ${language} for the solution below. Your code is appended to the end of the solution file and run as one program, so do not repeat or redefine the solution.
+  return `Write a randomized stress test harness in ${language} for the solution below. ${harnessPlacement(language, code)}
 
 PROBLEM STATEMENT:
 ${problemInfo.problem_statement}
@@ -56,7 +57,7 @@ Output rules:
 - If the problem has several valid answers, compare what makes an answer valid rather than the exact value.
 - Use only the standard library. Do not read files, use the network, or read stdin.
 - If the solution is a standalone program that reads its input from stdin, replace stdin with each generated input and capture stdout before invoking the program's entry point.
-- Return only the appended code in one fenced code block.`;
+- Return only the harness code in one fenced code block.`;
 }
 
 export function buildStressRepairPrompt(
@@ -150,7 +151,8 @@ export async function stressTest(options: StressOptions): Promise<StressResult> 
   const harness = extractCodeBlock(await complete(buildStressPrompt(problemInfo, language, code)));
   const attempt = async (candidate: string): Promise<StressResult> => {
     if (signal?.aborted) throw new Error("Processing was canceled by the user.");
-    const output = await run(language, `${candidate}\n\n${harness}\n`, {
+    const output = await run(language, candidate, {
+      harness,
       timeoutMs: options.timeoutMs ?? 20000,
       signal
     });
