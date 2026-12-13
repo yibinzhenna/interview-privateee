@@ -225,12 +225,19 @@ async function inParallel<T, R>(items: T[], width: number, work: (item: T) => Pr
 }
 
 async function main(): Promise<void> {
-  const languages = (option("languages") ?? BENCHMARK_LANGUAGES.join(","))
+  const requested = (option("languages") ?? BENCHMARK_LANGUAGES.join(","))
     .split(",")
     .map((language) => language.trim())
     .filter(Boolean);
-  const unknown = languages.filter((language) => !isBenchmarkLanguage(language));
+  const unknown = requested.filter((language) => !isBenchmarkLanguage(language));
   if (unknown.length) throw new Error(`Unsupported benchmark language: ${unknown.join(", ")}`);
+
+  // Without a runtime every answer would count as wrong, so leave the language out.
+  const languages: string[] = [];
+  for (const language of requested) {
+    if (await runProgram(language, "")) languages.push(language);
+    else console.log(`NOT RUN: ${language} (no ${language} runtime installed)`);
+  }
 
   const limit = Number(option("limit")) || BENCHMARK_PROBLEMS.length;
   const problems = BENCHMARK_PROBLEMS.slice(0, limit);
@@ -239,6 +246,11 @@ async function main(): Promise<void> {
 
   console.log(`Benchmark: ${problems.length} problems x ${languages.length} language(s)`);
   for (const entry of skipped) console.log(`NOT RUN: ${entry}`);
+  if (languages.length === 0) {
+    console.log("No language to run.");
+    process.exitCode = 1;
+    return;
+  }
   if (targets.length === 0) {
     console.log("No model to run. Set a provider key, or pass --mock to check the suite offline.");
     process.exitCode = 1;
