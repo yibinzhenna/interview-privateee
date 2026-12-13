@@ -89,6 +89,20 @@ const HistoryPanel = () => {
               {openEntry === entry.id && (
                 <>
                   <p className="whitespace-pre-wrap">{entry.problem_statement}</p>
+                  {(
+                    [
+                      ["Constraints", entry.constraints],
+                      ["Example input", entry.example_input],
+                      ["Example output", entry.example_output]
+                    ] as const
+                  ).map(
+                    ([label, value]) =>
+                      value && (
+                        <p key={label} className="whitespace-pre-wrap">
+                          <strong className="text-white">{label}:</strong> {value}
+                        </p>
+                      )
+                  )}
                   <SyntaxHighlighter
                     language={entry.language === "golang" ? "go" : entry.language}
                     style={dracula}

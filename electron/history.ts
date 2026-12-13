@@ -10,6 +10,9 @@ export interface HistoryEntry {
   id: string;
   title: string;
   problem_statement: string;
+  constraints?: string;
+  example_input?: string;
+  example_output?: string;
   language: string;
   code: string;
   topics: string[];
@@ -67,6 +70,12 @@ export function detectTopics(problemStatement: string, code: string): string[] {
   return topics.length > 0 ? topics.slice(0, 4) : ["other"];
 }
 
+function text(value: unknown): string | undefined {
+  if (value == null) return undefined;
+  const result = (typeof value === "string" ? value : JSON.stringify(value)).trim();
+  return result || undefined;
+}
+
 function normalize(statement: string): string {
   return statement.toLowerCase().replace(/\s+/g, " ").trim();
 }
@@ -100,6 +109,9 @@ export function createEntry(
     id: problemId(statement),
     title: titleFor(statement),
     problem_statement: statement,
+    constraints: text(problemInfo.constraints),
+    example_input: text(problemInfo.example_input),
+    example_output: text(problemInfo.example_output),
     language,
     code,
     topics: detectTopics(statement, code),
