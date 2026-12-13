@@ -1,0 +1,102 @@
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+
+export const FAKE_MODEL = "fake-model";
+export const FOLLOW_UP_ANSWER = "It adds the two numbers in constant time.";
+
+const SOLUTION = [
+  "```python",
+  "def add(a, b):",
+  "    return a + b",
+  "```",
+  "",
+  "**Your Thoughts:**",
+  "- Adding two numbers needs no extra data structure.",
+  "",
+  "**Time complexity:** O(1) because it is a single addition.",
+  "**Space complexity:** O(1) because nothing is stored."
+].join("\n");
+
+const HARNESS = [
+  "```python",
+  "try:",
+  "    actual = add(2, 3)",
+  '    print("EXAMPLE 1 PASS" if actual == 5 else f"EXAMPLE 1 FAIL expected=5 actual={actual}")',
+  "except Exception as error:",
+  '    print(f"EXAMPLE 1 FAIL expected=5 actual={error}")',
+  "```"
+].join("\n");
+
+function textOf(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((part) => (typeof part?.text === "string" ? part.text : ""))
+    .join("\n");
+}
+
+function replyFor(prompt: string): string {
+  if (prompt.includes("Write a test harness")) return HARNESS;
+  if (prompt.includes("why is this fast")) return FOLLOW_UP_ANSWER;
+  return SOLUTION;
+}
+
+export interface FakeModelServer {
+  baseUrl: string;
+  prompts: string[];
+  close: () => Promise<void>;
+}
+
+/** A local stand-in for an OpenAI-compatible model server, with canned answers. */
+export async function startFakeModelServer(): Promise<FakeModelServer> {
+  const prompts: string[] = [];
+  const server = http.createServer((req, res) => {
+    if (req.method === "GET" && req.url?.endsWith("/models")) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ object: "list", data: [{ id: FAKE_MODEL, object: "model" }] }));
+      return;
+    }
+    let raw = "";
+    req.on("data", (chunk) => (raw += chunk));
+    req.on("end", () => {
+      const body = JSON.parse(raw || "{}") as {
+        stream?: boolean;
+        messages?: { content: unknown }[];
+      };
+      const prompt = (body.messages ?? []).map((m) => textOf(m.content)).join("\n");
+      prompts.push(prompt);
+      const reply = replyFor(prompt);
+      const base = { id: "chatcmpl-fake", created: 0, model: FAKE_MODEL };
+      if (!body.stream) {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            ...base,
+            object: "chat.completion",
+            choices: [
+              { index: 0, finish_reason: "stop", message: { role: "assistant", content: reply } }
+            ]
+          })
+        );
+        return;
+      }
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      for (let i = 0; i < reply.length; i += 16) {
+        const chunk = {
+          ...base,
+          object: "chat.completion.chunk",
+          choices: [{ index: 0, delta: { content: reply.slice(i, i + 16) }, finish_reason: null }]
+        };
+        res.write(`data: ${JSON.stringify(chunk)}\n\n`);
+      }
+      res.end("data: [DONE]\n\n");
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  return {
+    baseUrl: `http://127.0.0.1:${port}/v1`,
+    prompts,
+    close: () => new Promise((resolve) => server.close(() => resolve()))
+  };
+}

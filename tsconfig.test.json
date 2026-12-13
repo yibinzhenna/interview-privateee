@@ -20,6 +20,7 @@
     "electron/questionModes.ts",
     "electron/voice.ts",
     "benchmark/**/*.ts",
-    "tests/**/*.ts"
+    "tests/**/*.ts",
+    "e2e/**/*.ts"
   ]
 }

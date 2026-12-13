@@ -1,3 +1,4 @@
+import { dataDir } from "./dataDir"
 import { app, BrowserWindow, screen, shell } from "electron"
 import type { ProblemInfo } from "./openaiRequestBuilder"
 import path from "path"
@@ -504,7 +505,7 @@ function loadEnvVariables() {
 async function initializeApp() {
   try {
     // Set custom cache directory to prevent permission issues
-    const appDataPath = path.join(app.getPath('appData'), 'interview-coder-v1')
+    const appDataPath = dataDir ?? path.join(app.getPath('appData'), 'interview-coder-v1')
     const sessionPath = path.join(appDataPath, 'session')
     const tempPath = path.join(appDataPath, 'temp')
     const cachePath = path.join(appDataPath, 'cache')
