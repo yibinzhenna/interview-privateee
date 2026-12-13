@@ -144,6 +144,13 @@ export function percentile(values: number[], fraction: number): number {
   return sorted[Math.min(sorted.length - 1, Math.ceil(fraction * sorted.length) - 1)];
 }
 
+export function median(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
 function tally(results: BenchmarkResult[], key: (result: BenchmarkResult) => string) {
   const out: Record<string, { solved: number; total: number }> = {};
   for (const result of results) {
@@ -167,7 +174,7 @@ export function summarize(results: BenchmarkResult[]): TargetSummary[] {
         solved,
         total: rows.length,
         passRate: rows.length ? solved / rows.length : 0,
-        medianLatencyMs: percentile(latencies, 0.5),
+        medianLatencyMs: median(latencies),
         p90LatencyMs: percentile(latencies, 0.9),
         byLanguage: tally(rows, (row) => row.language),
         byDifficulty: tally(rows, (row) => row.difficulty)

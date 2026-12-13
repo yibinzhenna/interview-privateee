@@ -7,6 +7,7 @@ import {
   answersMatch,
   buildCaseRunner,
   formatReport,
+  median,
   percentile,
   scoreRun,
   summarize,
@@ -99,8 +100,11 @@ test("models are ranked by pass rate, then by median latency", () => {
     python: { solved: 1, total: 1 },
     javascript: { solved: 0, total: 1 }
   });
-  assert.equal(percentile([5, 1, 3], 0.5), 3);
-  assert.equal(percentile([], 0.5), 0);
+  assert.equal(median([5, 1, 3]), 3);
+  assert.equal(median([4, 1, 3, 2]), 2.5);
+  assert.equal(median([]), 0);
+  assert.equal(percentile([5, 1, 3], 0.9), 5);
+  assert.equal(percentile([], 0.9), 0);
 
   const report = formatReport(summaries, results);
   assert.match(report, /\| fast \| 2\/2 \| 100\.0% \| 1\/1 \| 1\/1 \| 2\/2 \| 100 ms \| 300 ms \|/);
