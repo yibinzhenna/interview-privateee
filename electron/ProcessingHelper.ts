@@ -291,6 +291,9 @@ export class ProcessingHelper {
     console.log("Processing screenshots in view:", view)
 
     if (view === "queue") {
+      // A solve is already running; starting another would swap the problem under it.
+      if (this.currentProcessingAbortController) return
+
       mainWindow.webContents.send(this.deps.PROCESSING_EVENTS.INITIAL_START)
       const screenshotQueue = this.screenshotHelper.getScreenshotQueue()
       console.log("Processing main queue screenshots:", screenshotQueue)
