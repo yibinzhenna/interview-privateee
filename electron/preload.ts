@@ -175,6 +175,7 @@ const electronAPI = {
     }
   },
   getPlatform: () => process.platform,
+  getSandbox: () => ipcRenderer.invoke("get-sandbox"),
   
   // API & provider configuration methods
   getConfig: () => ipcRenderer.invoke("get-config"),

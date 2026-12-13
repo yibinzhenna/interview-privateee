@@ -98,6 +98,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
   const [keyError, setKeyError] = useState<string | null>(null);
   const [isTestingKey, setIsTestingKey] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [sandboxed, setSandboxed] = useState<boolean | null>(null);
   const { showToast } = useToast();
 
   useEffect(() => {
@@ -117,6 +118,11 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
     if (open) {
       setIsLoading(true);
       setKeyError(null);
+
+      window.electronAPI
+        .getSandbox()
+        .then((kind) => setSandboxed(kind !== "none"))
+        .catch(() => setSandboxed(null));
 
       window.electronAPI
         .getConfig()
@@ -625,6 +631,10 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
                 Runs the generated Python, JavaScript, or Ruby code on this
                 computer against the problem's examples and repairs it if one
                 fails. Uses one to three extra model calls.
+                {sandboxed === true &&
+                  " On this computer the code runs in a sandbox: no network, and it cannot change your files."}
+                {sandboxed === false &&
+                  " On this computer the code is NOT sandboxed: it runs with your user account's access. Sandboxing needs macOS, or Linux with a working bubblewrap."}
               </span>
             </span>
           </label>

@@ -14,6 +14,7 @@
     "electron/providers.ts",
     "electron/openaiRequestBuilder.ts",
     "electron/solutionVerifier.ts",
+    "electron/sandbox.ts",
     "electron/streaming.ts",
     "electron/followUp.ts",
     "electron/history.ts",

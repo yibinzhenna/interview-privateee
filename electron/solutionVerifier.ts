@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseSolutionResponse } from "./openaiRequestBuilder";
 import type { FormattedSolution, ProblemInfo } from "./openaiRequestBuilder";
+import { detectSandbox, wrapCommand } from "./sandbox";
 
 export type VerificationStatus =
   | "passed"
@@ -27,6 +28,8 @@ export interface VerificationResult {
   repairs: number;
   examples: ExampleResult[];
   message?: string;
+  /** Whether the code ran with no network and no writes outside its folder. */
+  sandboxed?: boolean;
 }
 
 export interface RunOutput {
@@ -34,6 +37,7 @@ export interface RunOutput {
   stderr: string;
   timedOut: boolean;
   exitCode: number | null;
+  sandboxed?: boolean;
 }
 
 interface Runtime {
@@ -201,6 +205,18 @@ function execOnce(
   });
 }
 
+async function onPath(command: string): Promise<boolean> {
+  for (const dir of (process.env.PATH || "").split(path.delimiter)) {
+    try {
+      await fs.promises.access(path.join(dir, command), fs.constants.X_OK);
+      return true;
+    } catch {
+      // keep looking
+    }
+  }
+  return false;
+}
+
 export async function runProgram(
   language: string,
   source: string,
@@ -213,15 +229,19 @@ export async function runProgram(
   try {
     const file = path.join(dir, `main${runtime.ext}`);
     await fs.promises.writeFile(file, source, "utf8");
-    for (const command of runtime.commands) {
+    const sandbox = await detectSandbox();
+    for (const name of runtime.commands) {
+      const { command, args } = wrapCommand(sandbox, name, runtime.args(file), dir);
+      // The sandbox tool itself always exists, so look the runtime up first.
+      if (sandbox !== "none" && !(await onPath(name))) continue;
       const result = await execOnce(
         command,
-        runtime.args(file),
+        args,
         dir,
         options.timeoutMs ?? 10000,
         options.signal
       );
-      if (!result.missing) return result;
+      if (!result.missing) return { ...result, sandboxed: sandbox !== "none" };
     }
     return null;
   } finally {
@@ -335,7 +355,10 @@ export async function verifyAndRepair(
       };
     }
 
-    verification = summarize(parseVerificationOutput(output.stdout), output, repairs);
+    verification = {
+      ...summarize(parseVerificationOutput(output.stdout), output, repairs),
+      sandboxed: Boolean(output.sandboxed)
+    };
     firstVerification ??= verification;
     if (verification.status === "passed" || repairs === maxRepairs) break;
 

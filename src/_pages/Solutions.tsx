@@ -118,6 +118,7 @@ export interface SolutionVerification {
   repairs: number
   examples: { index: number; passed: boolean; detail?: string }[]
   message?: string
+  sandboxed?: boolean
 }
 
 export const VerificationBadge = ({
@@ -126,7 +127,7 @@ export const VerificationBadge = ({
   verification: SolutionVerification | null
 }) => {
   if (!verification) return null
-  const { status, passed, total, repairs, examples, message } = verification
+  const { status, passed, total, repairs, examples, message, sandboxed } = verification
   const tone =
     status === "passed"
       ? "bg-green-500/15 text-green-300 border-green-500/30"
@@ -146,6 +147,13 @@ export const VerificationBadge = ({
     <div className={`rounded-md border px-3 py-2 text-[13px] ${tone}`}>
       <div className="font-medium">{label}</div>
       {message && <div className="text-xs opacity-80 mt-0.5">{message}</div>}
+      {sandboxed !== undefined && (
+        <div className="text-xs opacity-60 mt-0.5">
+          {sandboxed
+            ? "Ran in a sandbox: no network, no file changes."
+            : "Ran without a sandbox on this computer."}
+        </div>
+      )}
       {failures.map((example) => (
         <div key={example.index} className="text-xs opacity-80 mt-0.5 font-mono break-all">
           Example {example.index}: {example.detail || "failed"}
