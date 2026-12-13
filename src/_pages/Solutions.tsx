@@ -1,5 +1,4 @@
 // Solutions.tsx
-import { SETTINGS_SAVED_EVENT } from "../lib/settingsEvents"
 import React, { useState, useEffect, useRef } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { SyntaxHighlighter, dracula } from "../components/shared/CodeHighlighter"
@@ -316,11 +315,9 @@ const Solutions: React.FC<SolutionsProps> = ({
       .catch(() => undefined)
   }
 
-  useEffect(() => {
-    refreshCoachMode()
-    window.addEventListener(SETTINGS_SAVED_EVENT, refreshCoachMode)
-    return () => window.removeEventListener(SETTINGS_SAVED_EVENT, refreshCoachMode)
-  }, [])
+  // Read when the screen opens and when each solve starts, not when Settings are saved:
+  // turning coach mode on must not hide an answer (and its follow-ups) already on screen.
+  useEffect(refreshCoachMode, [])
 
   const { showToast } = useToast()
 
