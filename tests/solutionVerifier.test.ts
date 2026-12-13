@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  hasExamples,
   buildHarnessPrompt,
   extractCodeBlock,
   parseVerificationOutput,
@@ -227,4 +228,19 @@ test("nested array examples reach the model with their structure intact", async 
   });
   assert.ok(model.prompts[0].includes("[[1,2],[5,7]]"));
   assert.ok(model.prompts[0].includes("[3,12]"));
+});
+
+test("a typed question's inline example counts as an example", () => {
+  const typed = (problem_statement: string) => ({
+    problem_statement,
+    constraints: "",
+    example_input: "",
+    example_output: ""
+  });
+  assert.equal(
+    hasExamples(typed("Two Sum. For nums=[2,7,11,15], target=9, return [0,1].")),
+    true
+  );
+  assert.equal(hasExamples(typed("Given an input array, return its sum.")), false);
+  assert.equal(hasExamples({ ...typed("x"), example_input: 0, example_output: 1 } as never), true);
 });

@@ -62,11 +62,14 @@ export function exampleText(value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
+// A typed question has no separate example fields; its examples are in the statement.
+const INLINE_EXAMPLE = /(?:\bexamples?\b|=\s*[[{\d"'-])[\s\S]*?(?:\boutput\b|\breturns?\b|\bexpected\b|->|=>|→)/i;
+
 export function hasExamples(problemInfo: ProblemInfo): boolean {
-  return Boolean(
-    exampleText(problemInfo.example_input).trim() &&
-      exampleText(problemInfo.example_output).trim()
-  );
+  const input = exampleText(problemInfo.example_input).trim();
+  const output = exampleText(problemInfo.example_output).trim();
+  if (input || output) return Boolean(input && output);
+  return INLINE_EXAMPLE.test(exampleText(problemInfo.problem_statement));
 }
 
 export function extractCodeBlock(content: string): string {
@@ -85,10 +88,10 @@ PROBLEM STATEMENT:
 ${problemInfo.problem_statement}
 
 EXAMPLE INPUT:
-${problemInfo.example_input}
+${exampleText(problemInfo.example_input).trim() || "(see the examples in the problem statement)"}
 
 EXAMPLE OUTPUT:
-${problemInfo.example_output}
+${exampleText(problemInfo.example_output).trim() || "(see the examples in the problem statement)"}
 
 SOLUTION:
 \`\`\`${language}
