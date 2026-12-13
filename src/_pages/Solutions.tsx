@@ -598,9 +598,12 @@ const Solutions: React.FC<SolutionsProps> = ({
                   </>
                 )}
 
+                {solutionData && coachMode && (
+                  <CoachPanel key={solutionData} code={solutionData} autoLoad />
+                )}
+
                 {solutionData && solutionHidden && (
                   <>
-                    <CoachPanel key={solutionData} code={solutionData} autoLoad />
                     <button
                       type="button"
                       onClick={() => setRevealedSolution(solutionData)}
