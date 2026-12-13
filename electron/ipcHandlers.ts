@@ -27,9 +27,13 @@ export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
     return configHelper.hasApiKey();
   })
   
-  ipcMain.handle("validate-api-key", async (_event, apiKey: string, provider?: APIProvider) => {
+  ipcMain.handle("validate-api-key", async (_event, apiKey: string, provider?: APIProvider, baseUrl?: string) => {
     const targetProvider = provider && isValidProvider(provider) ? provider : undefined;
-    return configHelper.testApiKey(apiKey, targetProvider);
+    return configHelper.testApiKey(
+      apiKey,
+      targetProvider,
+      typeof baseUrl === "string" ? baseUrl : undefined
+    );
   })
 
   // Screenshot queue handlers

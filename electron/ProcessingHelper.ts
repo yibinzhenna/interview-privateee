@@ -104,8 +104,16 @@ export class ProcessingHelper {
 
       if (isOpenAICompatibleProvider(config.apiProvider)) {
         if (apiKey) {
+          const baseURL = configHelper.getBaseUrl(config.apiProvider);
           this.openaiClient = new OpenAI(
-            createOpenAIClientOptions(config.apiProvider, apiKey)
+            createOpenAIClientOptions(
+              config.apiProvider,
+              apiKey,
+              // Local models can take minutes on CPU; streaming keeps the UI alive.
+              providerConfig.userDefinedEndpoint
+                ? { baseURL, timeout: 300000 }
+                : {}
+            )
           );
           this.geminiApiKey = null;
           this.anthropicClient = null;

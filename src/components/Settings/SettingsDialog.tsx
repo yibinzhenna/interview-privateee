@@ -13,6 +13,7 @@ import { useToast } from "../../contexts/toast";
 import {
   APIProvider,
   ModelStage,
+  DEFAULT_CUSTOM_BASE_URL,
   PROVIDER_CONFIGS,
   SUPPORTED_PROVIDERS,
   getInvalidKeyFormatError,
@@ -21,6 +22,7 @@ import {
   isOpenAICompatibleProvider,
   isValidApiKeyFormatForProvider,
   isValidProvider,
+  normalizeBaseUrl,
 } from "../../../electron/providers";
 
 type ModelCategory = {
@@ -56,6 +58,7 @@ const emptyEnvKeyStatus: Record<APIProvider, boolean> = {
   gemini: false,
   anthropic: false,
   deepseek: false,
+  custom: false,
 };
 
 interface SettingsDialogProps {
@@ -81,6 +84,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
   const [envApiKeys, setEnvApiKeys] =
     useState<Record<APIProvider, boolean>>(emptyEnvKeyStatus);
   const [verifySolutions, setVerifySolutions] = useState(true);
+  const [customBaseUrl, setCustomBaseUrl] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
   const [isTestingKey, setIsTestingKey] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -121,6 +125,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
           setSolutionModel(config.solutionModel || defaults.solution);
           setDebuggingModel(config.debuggingModel || defaults.debugging);
           setVerifySolutions(config.verifySolutions !== false);
+          setCustomBaseUrl(config.customBaseUrl || "");
           setEnvApiKeys(config.envApiKeys || emptyEnvKeyStatus);
         })
         .catch((error: unknown) => {
@@ -148,10 +153,16 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
 
   const hasEnvKeyForProvider = envApiKeys[apiProvider];
   const providerConfig = PROVIDER_CONFIGS[apiProvider];
+  const keyOptional = providerConfig.keyOptional === true;
+  const usesCustomEndpoint = providerConfig.userDefinedEndpoint === true;
+  const baseUrlError =
+    usesCustomEndpoint && customBaseUrl.trim() && !normalizeBaseUrl(customBaseUrl)
+      ? "Enter a URL starting with http:// or https://, for example http://localhost:11434/v1"
+      : null;
 
   const handleTestKey = async () => {
     const trimmedKey = apiKey.trim();
-    if (!trimmedKey && !hasEnvKeyForProvider) {
+    if (!trimmedKey && !hasEnvKeyForProvider && !keyOptional) {
       const msg = getMissingKeyError(apiProvider);
       setKeyError(msg);
       showToast("Missing API Key", msg, "error");
@@ -168,11 +179,17 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
     setIsTestingKey(true);
     setKeyError(null);
     try {
-      const result = await window.electronAPI.validateApiKey(trimmedKey, apiProvider);
+      const result = await window.electronAPI.validateApiKey(
+        trimmedKey,
+        apiProvider,
+        usesCustomEndpoint ? customBaseUrl : undefined
+      );
       if (result.valid) {
         showToast(
-          "Key Verified",
-          `${providerConfig.displayName} API key is valid`,
+          usesCustomEndpoint ? "Connected" : "Key Verified",
+          usesCustomEndpoint
+            ? "The model server answered"
+            : `${providerConfig.displayName} API key is valid`,
           "success"
         );
       } else {
@@ -192,7 +209,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
 
   const handleSave = async () => {
     const trimmedKey = apiKey.trim();
-    if (!trimmedKey && !hasEnvKeyForProvider) {
+    if (!trimmedKey && !hasEnvKeyForProvider && !keyOptional) {
       const msg = getMissingKeyError(apiProvider);
       setKeyError(msg);
       showToast("Missing API Key", msg, "error");
@@ -216,6 +233,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
         solutionModel,
         debuggingModel,
         verifySolutions,
+        ...(usesCustomEndpoint ? { customBaseUrl } : {}),
       });
 
       if (result) {
@@ -243,7 +261,10 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
     window.electronAPI.openLink(url);
   };
 
-  const canSave = !isLoading && (apiKey.trim().length > 0 || hasEnvKeyForProvider);
+  const canSave =
+    !isLoading &&
+    !baseUrlError &&
+    (apiKey.trim().length > 0 || hasEnvKeyForProvider || keyOptional);
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -308,6 +329,32 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
             </div>
           </div>
 
+          {usesCustomEndpoint && (
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-white" htmlFor="customBaseUrl">
+                Base URL
+              </label>
+              <Input
+                id="customBaseUrl"
+                type="text"
+                value={customBaseUrl}
+                onChange={(e) => setCustomBaseUrl(e.target.value)}
+                placeholder={DEFAULT_CUSTOM_BASE_URL}
+                className="bg-black/50 border-white/10 text-white"
+              />
+              {baseUrlError && (
+                <p className="text-xs text-red-400" role="alert">
+                  {baseUrlError}
+                </p>
+              )}
+              <p className="text-xs text-white/50">
+                Any OpenAI-compatible server. Leave blank for Ollama on this
+                computer ({DEFAULT_CUSTOM_BASE_URL}); LM Studio uses
+                http://localhost:1234/v1. Screenshots are sent only to this URL.
+              </p>
+            </div>
+          )}
+
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-sm font-medium text-white" htmlFor="apiKey">
@@ -317,10 +364,18 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
                 <button
                   type="button"
                   onClick={handleTestKey}
-                  disabled={isTestingKey || (!apiKey.trim() && !hasEnvKeyForProvider)}
+                  disabled={
+                    isTestingKey ||
+                    !!baseUrlError ||
+                    (!apiKey.trim() && !hasEnvKeyForProvider && !keyOptional)
+                  }
                   className="text-xs text-blue-400 hover:underline disabled:opacity-40 cursor-pointer"
                 >
-                  {isTestingKey ? "Verifying..." : "Verify Key"}
+                  {isTestingKey
+                    ? "Verifying..."
+                    : usesCustomEndpoint
+                    ? "Test Connection"
+                    : "Verify Key"}
                 </button>
               )}
             </div>
@@ -350,6 +405,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
                 Using {providerConfig.envVar} from environment (leave blank to keep using it).
               </p>
             )}
+            {!usesCustomEndpoint && (<>
             <p className="text-xs text-white/50">
               Your API key is stored locally (or read from {providerConfig.envVar}) and never sent to any server except {providerConfig.displayName}.
             </p>
@@ -378,6 +434,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
                 3. Create a new API key and paste it here (or set {providerConfig.envVar})
               </p>
             </div>
+            </>)}
           </div>
 
           <div className="space-y-2 mt-4">
@@ -431,6 +488,18 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
 
             {modelCategories.map((category) => {
               const models = getModelsForStage(apiProvider, category.stage);
+              const stageValue =
+                category.key === "extractionModel"
+                  ? extractionModel
+                  : category.key === "solutionModel"
+                  ? solutionModel
+                  : debuggingModel;
+              const setStageValue =
+                category.key === "extractionModel"
+                  ? setExtractionModel
+                  : category.key === "solutionModel"
+                  ? setSolutionModel
+                  : setDebuggingModel;
 
               return (
                 <div key={category.key} className="mb-4">
@@ -438,6 +507,17 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
                     {category.title}
                   </label>
                   <p className="text-xs text-white/60 mb-2">{category.description}</p>
+
+                  {usesCustomEndpoint && (
+                    <Input
+                      type="text"
+                      aria-label={`${category.title} model`}
+                      value={stageValue}
+                      onChange={(e) => setStageValue(e.target.value)}
+                      placeholder={providerConfig.defaultModels[category.stage]}
+                      className="bg-black/50 border-white/10 text-white"
+                    />
+                  )}
 
                   <div className="space-y-2">
                     {models.map((m) => {

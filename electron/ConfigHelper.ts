@@ -14,7 +14,9 @@ import {
   isOpenAICompatibleProvider,
   isValidApiKeyFormatForProvider,
   isValidProvider,
+  normalizeBaseUrl,
   resolveApiKey,
+  resolveBaseUrl,
   sanitizeModelForStage
 } from "./providers"
 import {
@@ -31,6 +33,8 @@ export interface Config {
   language: string;
   opacity: number;
   verifySolutions: boolean;
+  /** Base URL for the "custom" provider, e.g. http://localhost:11434/v1 */
+  customBaseUrl: string;
 }
 
 export class ConfigHelper extends EventEmitter {
@@ -43,7 +47,8 @@ export class ConfigHelper extends EventEmitter {
     debuggingModel: PROVIDER_CONFIGS.gemini.defaultModels.debugging,
     language: "python",
     opacity: 1.0,
-    verifySolutions: true
+    verifySolutions: true,
+    customBaseUrl: ""
   };
 
   constructor() {
@@ -83,6 +88,7 @@ export class ConfigHelper extends EventEmitter {
           ...this.defaultConfig,
           ...config,
           apiProvider: provider,
+          customBaseUrl: normalizeBaseUrl(config.customBaseUrl),
           extractionModel: sanitizeModelForStage(
             config.extractionModel,
             provider,
@@ -178,12 +184,17 @@ export class ConfigHelper extends EventEmitter {
         );
       }
 
+      if (updates.customBaseUrl !== undefined) {
+        updates.customBaseUrl = normalizeBaseUrl(updates.customBaseUrl);
+      }
+
       const newConfig: Config = { ...currentConfig, ...updates, apiProvider: provider };
       this.saveConfig(newConfig);
 
       if (
         updates.apiKey !== undefined ||
         updates.apiProvider !== undefined ||
+        updates.customBaseUrl !== undefined ||
         updates.extractionModel !== undefined ||
         updates.solutionModel !== undefined ||
         updates.debuggingModel !== undefined ||
@@ -205,6 +216,11 @@ export class ConfigHelper extends EventEmitter {
     const configuredKey =
       targetProvider === config.apiProvider ? config.apiKey : "";
     return resolveApiKey(targetProvider, configuredKey);
+  }
+
+  public getBaseUrl(provider?: APIProvider): string | undefined {
+    const config = this.loadConfig();
+    return resolveBaseUrl(provider || config.apiProvider, config.customBaseUrl);
   }
 
   public getEnvKeyStatus(): Record<APIProvider, boolean> {
@@ -256,7 +272,8 @@ export class ConfigHelper extends EventEmitter {
 
   public async testApiKey(
     apiKey: string,
-    provider?: APIProvider
+    provider?: APIProvider,
+    baseUrl?: string
   ): Promise<{ valid: boolean; error?: string }> {
     const config = this.loadConfig();
     const targetProvider: APIProvider =
@@ -276,7 +293,11 @@ export class ConfigHelper extends EventEmitter {
     }
 
     if (isOpenAICompatibleProvider(targetProvider)) {
-      return this.testOpenAICompatibleKey(resolvedKey, targetProvider);
+      return this.testOpenAICompatibleKey(
+        resolvedKey,
+        targetProvider,
+        resolveBaseUrl(targetProvider, baseUrl ?? config.customBaseUrl)
+      );
     } else if (targetProvider === "gemini") {
       return this.testGeminiKey(resolvedKey);
     } else if (targetProvider === "anthropic") {
@@ -288,10 +309,13 @@ export class ConfigHelper extends EventEmitter {
 
   private async testOpenAICompatibleKey(
     apiKey: string,
-    provider: APIProvider
+    provider: APIProvider,
+    baseURL?: string
   ): Promise<{ valid: boolean; error?: string }> {
     try {
-      const client = new OpenAI(createOpenAIClientOptions(provider, apiKey));
+      const client = new OpenAI(
+        createOpenAIClientOptions(provider, apiKey, baseURL ? { baseURL } : {})
+      );
       await client.models.list();
       return { valid: true };
     } catch (error: unknown) {

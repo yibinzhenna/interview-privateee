@@ -427,6 +427,17 @@ export function formatOpenAICompatibleError(
   };
   const status = errObj?.status ?? errObj?.response?.status;
 
+  if (providerConfig.userDefinedEndpoint) {
+    const code = (error as { code?: string; cause?: { code?: string } })?.cause?.code
+      ?? (error as { code?: string })?.code;
+    if (code === "ECONNREFUSED" || /connection error/i.test(errObj?.message ?? "")) {
+      return "Could not reach the model server. Check that it is running and that the base URL in Settings is correct.";
+    }
+    if (status === 404) {
+      return "The server did not find that model or endpoint. Check the model name and that the base URL ends in /v1.";
+    }
+  }
+
   if (status === 401) {
     return `Invalid ${name} API key. Please check your Settings or ${providerConfig.envVar} environment variable.`;
   }

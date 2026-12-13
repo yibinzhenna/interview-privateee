@@ -189,6 +189,7 @@ const electronAPI = {
     language?: string
     opacity?: number
     verifySolutions?: boolean
+    customBaseUrl?: string
   }) => ipcRenderer.invoke("update-config", config),
   onShowSettings: (callback: () => void) => {
     const subscription = () => callback()
@@ -198,8 +199,8 @@ const electronAPI = {
     }
   },
   checkApiKey: () => ipcRenderer.invoke("check-api-key"),
-  validateApiKey: (apiKey: string, provider?: string) =>
-    ipcRenderer.invoke("validate-api-key", apiKey, provider),
+  validateApiKey: (apiKey: string, provider?: string, baseUrl?: string) =>
+    ipcRenderer.invoke("validate-api-key", apiKey, provider, baseUrl),
   openExternal: (url: string) => 
     ipcRenderer.invoke("openExternal", url),
   onApiKeyInvalid: (callback: () => void) => {

@@ -49,19 +49,20 @@ export interface ElectronAPI {
   // API & provider configuration methods
   getConfig: () => Promise<{
     apiKey: string
-    apiProvider: "openai" | "gemini" | "anthropic" | "deepseek"
+    apiProvider: "openai" | "gemini" | "anthropic" | "deepseek" | "custom"
     extractionModel: string
     solutionModel: string
     debuggingModel: string
     language?: string
     opacity?: number
     verifySolutions?: boolean
+    customBaseUrl?: string
     apiKeySource?: "settings" | "env" | "none"
-    envApiKeys?: Record<"openai" | "gemini" | "anthropic" | "deepseek", boolean>
+    envApiKeys?: Record<"openai" | "gemini" | "anthropic" | "deepseek" | "custom", boolean>
   }>
   updateConfig: (config: {
     apiKey?: string
-    apiProvider?: "openai" | "gemini" | "anthropic" | "deepseek"
+    apiProvider?: "openai" | "gemini" | "anthropic" | "deepseek" | "custom"
     extractionModel?: string
     solutionModel?: string
     debuggingModel?: string
@@ -69,11 +70,13 @@ export interface ElectronAPI {
     language?: string
     opacity?: number
     verifySolutions?: boolean
+    customBaseUrl?: string
   }) => Promise<unknown>
   checkApiKey: () => Promise<boolean>
   validateApiKey: (
     apiKey: string,
-    provider?: "openai" | "gemini" | "anthropic" | "deepseek"
+    provider?: "openai" | "gemini" | "anthropic" | "deepseek" | "custom",
+    baseUrl?: string
   ) => Promise<{ valid: boolean; error?: string }>
   openLink: (url: string) => void
   onApiKeyInvalid: (callback: () => void) => () => void
