@@ -36,6 +36,8 @@ export interface Config {
   verifySolutions: boolean;
   /** Hide the solution behind hints until the user asks to see it. */
   coachMode: boolean;
+  /** Keep solved problems in a local file for review. */
+  saveHistory: boolean;
   /** Base URL for the "custom" provider, e.g. http://localhost:11434/v1 */
   customBaseUrl: string;
 }
@@ -52,6 +54,7 @@ export class ConfigHelper extends EventEmitter {
     opacity: 1.0,
     verifySolutions: true,
     coachMode: false,
+    saveHistory: true,
     customBaseUrl: ""
   };
 

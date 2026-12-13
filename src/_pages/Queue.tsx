@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react"
 import { useQuery } from "@tanstack/react-query"
 import ScreenshotQueue from "../components/Queue/ScreenshotQueue"
 import QueueCommands from "../components/Queue/QueueCommands"
+import HistoryPanel from "../components/History/HistoryPanel"
 
 import { useToast } from "../contexts/toast"
 import { Screenshot } from "../types/screenshots"
@@ -150,6 +151,7 @@ const Queue: React.FC<QueueProps> = ({
             setLanguage={setLanguage}
           />
         </div>
+        <HistoryPanel />
       </div>
     </div>
   )

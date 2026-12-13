@@ -86,6 +86,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
     useState<Record<APIProvider, boolean>>(emptyEnvKeyStatus);
   const [verifySolutions, setVerifySolutions] = useState(true);
   const [coachMode, setCoachMode] = useState(false);
+  const [saveHistory, setSaveHistory] = useState(true);
   const [customBaseUrl, setCustomBaseUrl] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
   const [isTestingKey, setIsTestingKey] = useState(false);
@@ -128,6 +129,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
           setDebuggingModel(config.debuggingModel || defaults.debugging);
           setVerifySolutions(config.verifySolutions !== false);
           setCoachMode(config.coachMode === true);
+          setSaveHistory(config.saveHistory !== false);
           setCustomBaseUrl(config.customBaseUrl || "");
           setEnvApiKeys(config.envApiKeys || emptyEnvKeyStatus);
         })
@@ -237,6 +239,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
         debuggingModel,
         verifySolutions,
         coachMode,
+        saveHistory,
         ...(usesCustomEndpoint ? { customBaseUrl } : {}),
       });
 
@@ -608,6 +611,24 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
                 Hides the solution and shows hints one at a time, so you can
                 solve the problem yourself. You can reveal the solution at any
                 point. Uses one extra model call.
+              </span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2 mt-4 cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={saveHistory}
+              onChange={(e) => setSaveHistory(e.target.checked)}
+            />
+            <span>
+              <span className="block text-sm font-medium text-white">
+                Save solved problems for review
+              </span>
+              <span className="block text-xs text-white/60">
+                Keeps each problem and its solution in a file on this computer
+                and schedules it for re-practice. Nothing is uploaded; you can
+                delete the history from the History panel.
               </span>
             </span>
           </label>

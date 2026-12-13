@@ -7,6 +7,7 @@ import ScreenshotQueue from "../components/Queue/ScreenshotQueue"
 
 import { ProblemStatementData } from "../types/solutions"
 import SolutionCommands from "../components/Solutions/SolutionCommands"
+import ReviewBar from "../components/History/ReviewBar"
 import CoachPanel from "../components/Solutions/CoachPanel"
 import SolutionExplorer from "../components/Solutions/SolutionExplorer"
 import Debug from "./Debug"
@@ -664,6 +665,8 @@ const Solutions: React.FC<SolutionsProps> = ({
                     {!coachMode && (
                       <CoachPanel key={`coach-${solutionData}`} code={solutionData} />
                     )}
+
+                    <ReviewBar key={`review-${solutionData}`} />
 
                     <SolutionExplorer
                       key={solutionData}

@@ -190,6 +190,7 @@ const electronAPI = {
     opacity?: number
     verifySolutions?: boolean
     coachMode?: boolean
+    saveHistory?: boolean
     customBaseUrl?: string
   }) => ipcRenderer.invoke("update-config", config),
   onShowSettings: (callback: () => void) => {
@@ -199,6 +200,14 @@ const electronAPI = {
       ipcRenderer.removeListener("show-settings-dialog", subscription)
     }
   },
+  getHistory: () => ipcRenderer.invoke("get-history"),
+  gradeCurrentProblem: (grade: string) =>
+    ipcRenderer.invoke("grade-current-problem", grade),
+  reviewHistoryEntry: (id: string, grade: string) =>
+    ipcRenderer.invoke("review-history-entry", id, grade),
+  deleteHistoryEntry: (id: string) =>
+    ipcRenderer.invoke("delete-history-entry", id),
+  clearHistory: () => ipcRenderer.invoke("clear-history"),
   generateCoaching: (code: string) =>
     ipcRenderer.invoke("generate-coaching", code),
   generateApproaches: (code: string) =>

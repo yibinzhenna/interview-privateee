@@ -41,6 +41,8 @@ import {
   parseApproachesResponse
 } from "./followUp"
 import type { FollowUpTurn } from "./followUp"
+import { historyStore } from "./HistoryStore"
+import { isGrade } from "./history"
 
 // Interface for Gemini API requests
 interface GeminiMessage {
@@ -348,6 +350,7 @@ export class ProcessingHelper {
           this.deps.PROCESSING_EVENTS.SOLUTION_SUCCESS,
           result.data
         )
+        this.saveToHistory((result.data as { code?: unknown } | undefined)?.code)
         this.deps.setView("solutions")
       } catch (error: any) {
         mainWindow.webContents.send(
@@ -1457,6 +1460,33 @@ If you include code examples, use proper markdown code blocks with language spec
       }
       return approaches
     })
+  }
+
+  private saveToHistory(code: unknown): void {
+    try {
+      const problemInfo = this.deps.getProblemInfo() as ProblemInfo | null
+      if (!configHelper.loadConfig().saveHistory || !problemInfo || typeof code !== "string") return
+      historyStore.save(problemInfo, this.solutionLanguage ?? "", code)
+    } catch (error) {
+      console.error("Could not save the problem to history:", error)
+    }
+  }
+
+  /** Records how well the user could solve the current problem and schedules its next review. */
+  public gradeCurrentProblem(grade: unknown) {
+    const problemInfo = this.deps.getProblemInfo() as ProblemInfo | null
+    if (!isGrade(grade) || typeof problemInfo?.problem_statement !== "string") {
+      return { success: false as const, error: "Solve a problem first." }
+    }
+    try {
+      const entry = historyStore.reviewProblem(problemInfo.problem_statement, grade)
+      return entry
+        ? { success: true as const, data: entry }
+        : { success: false as const, error: "This problem is not saved in your history." }
+    } catch (error) {
+      console.error("Could not save the review:", error)
+      return { success: false as const, error: "Could not save the review." }
+    }
   }
 
   public generateCoaching(code: string) {

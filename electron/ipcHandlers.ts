@@ -4,6 +4,8 @@ import { ipcMain, shell } from "electron"
 import { IIpcHandlerDeps } from "./main"
 import { configHelper } from "./ConfigHelper"
 import { APIProvider, isValidProvider } from "./providers"
+import { historyStore } from "./HistoryStore"
+import { isGrade } from "./history"
 
 export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
   console.log("Initializing IPC handlers")
@@ -212,6 +214,40 @@ export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
     } catch (error) {
       console.error("Error processing screenshots:", error)
       return { error: "Failed to process screenshots" }
+    }
+  })
+
+  // Problem history handlers. The history is a local file; nothing is uploaded.
+  const historyFailed = { success: false, error: "Could not update your history." }
+  ipcMain.handle("get-history", () => historyStore.list())
+  ipcMain.handle("grade-current-problem", (_event, grade: unknown) => {
+    return deps.processingHelper?.gradeCurrentProblem(grade) ?? historyFailed
+  })
+  ipcMain.handle("review-history-entry", (_event, id: unknown, grade: unknown) => {
+    try {
+      const entry = typeof id === "string" && isGrade(grade) ? historyStore.review(id, grade) : null
+      return entry ? { success: true, data: entry } : historyFailed
+    } catch (error) {
+      console.error("Could not save the review:", error)
+      return historyFailed
+    }
+  })
+  ipcMain.handle("delete-history-entry", (_event, id: unknown) => {
+    try {
+      if (typeof id === "string") historyStore.remove(id)
+      return { success: true }
+    } catch (error) {
+      console.error("Could not delete the history entry:", error)
+      return historyFailed
+    }
+  })
+  ipcMain.handle("clear-history", () => {
+    try {
+      historyStore.clear()
+      return { success: true }
+    } catch (error) {
+      console.error("Could not clear the history:", error)
+      return historyFailed
     }
   })
 

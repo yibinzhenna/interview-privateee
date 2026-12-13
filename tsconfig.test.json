@@ -16,6 +16,7 @@
     "electron/solutionVerifier.ts",
     "electron/streaming.ts",
     "electron/followUp.ts",
+    "electron/history.ts",
     "tests/**/*.ts"
   ]
 }

@@ -5,7 +5,7 @@
   "scripts": {
     "clean": "npx rimraf dist dist-electron dist-test",
     "dev": "cross-env NODE_ENV=development npm run clean && concurrently \"tsc -w -p tsconfig.electron.json\" \"vite\" \"wait-on -t 30000 http://localhost:54321 && electron ./dist-electron/main.js\"",
-    "test": "tsc -p tsconfig.test.json && node --test dist-test/tests/providers.test.js dist-test/tests/openaiRequestBuilder.test.js dist-test/tests/noPaywallGating.test.js dist-test/tests/solutionVerifier.test.js dist-test/tests/streaming.test.js dist-test/tests/customProvider.test.js dist-test/tests/followUp.test.js",
+    "test": "tsc -p tsconfig.test.json && node --test dist-test/tests/providers.test.js dist-test/tests/openaiRequestBuilder.test.js dist-test/tests/noPaywallGating.test.js dist-test/tests/solutionVerifier.test.js dist-test/tests/streaming.test.js dist-test/tests/customProvider.test.js dist-test/tests/followUp.test.js dist-test/tests/history.test.js",
     "quality-check": "tsc -p tsconfig.test.json && node dist-test/tests/quality-harness.js",
     "typecheck:electron": "tsc --noEmit -p tsconfig.electron.json",
     "typecheck:tests": "tsc --noEmit -p tsconfig.test.json",
