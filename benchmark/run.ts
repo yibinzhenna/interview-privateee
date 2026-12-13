@@ -24,6 +24,7 @@ import {
   APIProvider,
   SUPPORTED_PROVIDERS,
   getProviderConfig,
+  isUnencryptedRemoteUrl,
   isValidProvider,
   resolveApiKey,
   resolveBaseUrl
@@ -74,9 +75,13 @@ function liveTarget(provider: APIProvider, model: string, apiKey: string): Targe
   const label = `${provider}:${model}`;
 
   if (config.clientType === "openai-compatible") {
+    const baseURL = resolveBaseUrl(provider, process.env.BENCHMARK_CUSTOM_BASE_URL);
+    if (isUnencryptedRemoteUrl(baseURL)) {
+      console.warn(`WARNING: ${label} uses plain http on another machine; prompts and any API key are sent unencrypted.`);
+    }
     const client = new OpenAI(
       createOpenAIClientOptions(provider, apiKey, {
-        baseURL: resolveBaseUrl(provider, process.env.BENCHMARK_CUSTOM_BASE_URL),
+        baseURL,
         timeout: 120000
       })
     );
