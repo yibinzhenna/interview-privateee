@@ -218,6 +218,8 @@ const electronAPI = {
     question: string
     history: { question: string; answer: string }[]
   }) => ipcRenderer.invoke("ask-follow-up", payload),
+  transcribeAudio: (audio: Uint8Array) => ipcRenderer.invoke("transcribe-audio", audio),
+  solveQuestion: (question: string) => ipcRenderer.invoke("solve-question", question),
   checkApiKey: () => ipcRenderer.invoke("check-api-key"),
   validateApiKey: (apiKey: string, provider?: string, baseUrl?: string) =>
     ipcRenderer.invoke("validate-api-key", apiKey, provider, baseUrl),

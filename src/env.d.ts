@@ -65,6 +65,10 @@ interface ElectronAPI {
       }
     | { success: false; error: string }
   >
+  transcribeAudio: (
+    audio: Uint8Array
+  ) => Promise<{ success: true; data: string } | { success: false; error: string }>
+  solveQuestion: (question: string) => Promise<{ success: boolean; error?: string }>
   askFollowUp: (payload: {
     code: string
     question: string

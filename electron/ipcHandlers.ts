@@ -281,6 +281,14 @@ export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
     }
   )
 
+  ipcMain.handle("transcribe-audio", async (_event, audio: unknown) => {
+    return (await deps.processingHelper?.transcribeAudio(audio)) ?? notReady
+  })
+
+  ipcMain.handle("solve-question", async (_event, question: unknown) => {
+    return (await deps.processingHelper?.solveQuestion(question)) ?? notReady
+  })
+
   // Reset handlers
   ipcMain.handle("trigger-reset", () => {
     try {

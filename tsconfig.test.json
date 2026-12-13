@@ -18,6 +18,7 @@
     "electron/followUp.ts",
     "electron/history.ts",
     "electron/questionModes.ts",
+    "electron/voice.ts",
     "tests/**/*.ts"
   ]
 }

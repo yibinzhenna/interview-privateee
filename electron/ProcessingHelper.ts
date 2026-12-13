@@ -1,10 +1,17 @@
 // ProcessingHelper.ts
+import {
+  buildGeminiTranscriptionBody,
+  getTranscriptionRoute,
+  normalizeQuestion,
+  problemInfoFromQuestion,
+  validateAudio
+} from "./voice"
 import fs from "node:fs"
 import { ScreenshotHelper } from "./ScreenshotHelper"
 import { IProcessingHelperDeps } from "./main"
 import * as axios from "axios"
 import { BrowserWindow } from "electron"
-import { OpenAI } from "openai"
+import { OpenAI, toFile } from "openai"
 import { configHelper } from "./ConfigHelper"
 import Anthropic from "@anthropic-ai/sdk"
 import {
@@ -827,6 +834,117 @@ export class ProcessingHelper {
     };
   }
 
+  private formatRequestError(error: unknown): string {
+    const config = configHelper.loadConfig()
+    return isOpenAICompatibleProvider(config.apiProvider)
+      ? formatOpenAICompatibleError(error, config.apiProvider)
+      : error instanceof Error
+      ? error.message
+      : "The model request failed."
+  }
+
+  /** Turns a WAV recording of a spoken question into text for the user to check. */
+  public async transcribeAudio(
+    audio: unknown
+  ): Promise<{ success: true; data: string } | { success: false; error: string }> {
+    const bytes = ArrayBuffer.isView(audio)
+      ? Buffer.from(audio.buffer, audio.byteOffset, audio.byteLength)
+      : Buffer.alloc(0)
+    const invalid = validateAudio(bytes.byteLength)
+    if (invalid) return { success: false, error: invalid }
+
+    const config = configHelper.loadConfig()
+    const route = getTranscriptionRoute(config.apiProvider)
+    if (route.kind === "unsupported") return { success: false, error: route.reason }
+
+    this.initializeAIClient()
+    const controller = new AbortController()
+    this.exploreAbortControllers.add(controller)
+    try {
+      let text = ""
+      if (route.kind === "openai") {
+        if (!this.openaiClient) throw new Error(getMissingKeyError(config.apiProvider))
+        const transcription = await this.openaiClient.audio.transcriptions.create(
+          {
+            file: await toFile(bytes, "question.wav", { type: "audio/wav" }),
+            model: route.model
+          },
+          { signal: controller.signal }
+        )
+        text = transcription.text
+      } else {
+        if (!this.geminiApiKey) throw new Error("Gemini API key not configured.")
+        const response = await axios.default.post(
+          `https://generativelanguage.googleapis.com/v1beta/models/${config.extractionModel || "gemini-2.0-flash"}:generateContent?key=${this.geminiApiKey}`,
+          buildGeminiTranscriptionBody(bytes.toString("base64")),
+          { signal: controller.signal }
+        )
+        text = (response.data as GeminiResponse).candidates?.[0]?.content?.parts?.[0]?.text || ""
+      }
+      const question = normalizeQuestion(text)
+      return question
+        ? { success: true, data: question }
+        : { success: false, error: "No speech was recognized. Try again, closer to the microphone." }
+    } catch (error) {
+      if (controller.signal.aborted) return { success: false, error: "Canceled." }
+      console.error("Transcription failed:", error)
+      return { success: false, error: this.formatRequestError(error) }
+    } finally {
+      this.exploreAbortControllers.delete(controller)
+    }
+  }
+
+  /** Solves a typed or dictated question, skipping the screenshot extraction step. */
+  public async solveQuestion(
+    question: unknown
+  ): Promise<{ success: boolean; error?: string }> {
+    const mainWindow = this.deps.getMainWindow()
+    if (!mainWindow) return { success: false, error: "The app is still starting. Try again." }
+    const problemInfo = problemInfoFromQuestion(normalizeQuestion(question))
+    if (!problemInfo.problem_statement) {
+      return { success: false, error: "Type or record a question first." }
+    }
+    if (this.deps.getView() !== "queue" || this.currentProcessingAbortController) {
+      return { success: false, error: "Finish or reset the current problem first." }
+    }
+
+    const config = configHelper.loadConfig()
+    this.initializeAIClient()
+    const ready = isOpenAICompatibleProvider(config.apiProvider)
+      ? this.openaiClient
+      : config.apiProvider === "gemini"
+      ? this.geminiApiKey
+      : this.anthropicClient
+    if (!ready) {
+      mainWindow.webContents.send(this.deps.PROCESSING_EVENTS.API_KEY_INVALID)
+      return { success: false, error: getMissingKeyError(config.apiProvider) }
+    }
+
+    mainWindow.webContents.send(this.deps.PROCESSING_EVENTS.INITIAL_START)
+    const controller = new AbortController()
+    this.currentProcessingAbortController = controller
+    try {
+      this.deps.setProblemInfo(problemInfo)
+      mainWindow.webContents.send(this.deps.PROCESSING_EVENTS.PROBLEM_EXTRACTED, problemInfo)
+      const result = await this.generateSolutionsHelper(controller.signal)
+      if (!result.success) {
+        const error = result.error || "Failed to generate a solution."
+        mainWindow.webContents.send(this.deps.PROCESSING_EVENTS.INITIAL_SOLUTION_ERROR, error)
+        this.deps.setView("queue")
+        return { success: false, error }
+      }
+      this.screenshotHelper.clearExtraScreenshotQueue()
+      mainWindow.webContents.send(this.deps.PROCESSING_EVENTS.SOLUTION_SUCCESS, result.data)
+      this.saveToHistory(result.data)
+      this.deps.setView("solutions")
+      return { success: true }
+    } finally {
+      if (this.currentProcessingAbortController === controller) {
+        this.currentProcessingAbortController = null
+      }
+    }
+  }
+
   private async completeText(prompt: string, signal: AbortSignal): Promise<string> {
     const config = configHelper.loadConfig();
     if (isOpenAICompatibleProvider(config.apiProvider)) {
@@ -1461,15 +1579,7 @@ If you include code examples, use proper markdown code blocks with language spec
         return { success: false, error: "Canceled." }
       }
       console.error("Solution follow-up failed:", error)
-      const config = configHelper.loadConfig()
-      return {
-        success: false,
-        error: isOpenAICompatibleProvider(config.apiProvider)
-          ? formatOpenAICompatibleError(error, config.apiProvider)
-          : error instanceof Error
-          ? error.message
-          : "The model request failed."
-      }
+      return { success: false, error: this.formatRequestError(error) }
     } finally {
       this.exploreAbortControllers.delete(controller)
     }
