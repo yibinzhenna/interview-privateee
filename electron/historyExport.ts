@@ -74,9 +74,9 @@ function html(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
-/** One Anki field: HTML on a single line, with no tab, since tab separates the fields. */
+/** One Anki field: HTML on a single line. A tab separates the fields, so tabs become entities. */
 function field(markup: string): string {
-  return markup.replace(/\r\n?/g, "\n").replace(/\n/g, "<br>").replace(/\t/g, "    ");
+  return markup.replace(/\r\n?/g, "\n").replace(/\n/g, "<br>").replace(/\t/g, "&#9;");
 }
 
 function pre(text: string): string {

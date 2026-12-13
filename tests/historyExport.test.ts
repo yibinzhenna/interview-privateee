@@ -60,7 +60,7 @@ test("anki export is one tab-separated line per problem with escaped HTML", () =
   assert.equal(lines[4].split("\t").length, 3);
   assert.match(front, /<b>Two Sum\.<\/b><pre[^>]*>Two Sum\. Return the indices\.<br>Second line\.<\/pre>/);
   assert.match(front, /<b>Constraints<\/b><pre[^>]*>1 &lt;= n<\/pre>/);
-  assert.match(back, /def f\(a\):<br> {4}return a &lt; 1 &amp; 2/);
+  assert.match(back, /def f\(a\):<br>&#9;return a &lt; 1 &amp; 2/);
   assert.equal(tags, "interview-coder hash-map two-pointers");
   assert.match(lines[5], /Second &lt;b&gt;problem&lt;\/b&gt;/);
 });
