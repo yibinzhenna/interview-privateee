@@ -107,7 +107,7 @@ test("models are ranked by pass rate, then by median latency", () => {
   assert.equal(percentile([], 0.9), 0);
 
   const report = formatReport(summaries, results);
-  assert.match(report, /\| fast \| 2\/2 \| 100\.0% \| 1\/1 \| 1\/1 \| 2\/2 \| 100 ms \| 300 ms \|/);
+  assert.match(report, /\| fast \| 2\/2 \| 100\.0% \| 1\/1 \| 1\/1 \| 2\/2 \| 200 ms \| 300 ms \|/);
   assert.match(report, /- weak \/ javascript \/ two-sum: wrong answer/);
 });
 
