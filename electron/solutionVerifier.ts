@@ -81,12 +81,23 @@ function goSource(code: string): string {
     : `package main\n\n${code}`;
 }
 
+// A standalone program already has an entry point; rename it so the harness can own main.
+const OWN_MAIN: Record<string, { pattern: RegExp; renamed: string }> = {
+  cpp: { pattern: /\bint\s+main\s*\(/, renamed: "int solution_main(" },
+  golang: { pattern: /\bfunc\s+main\s*\(/, renamed: "func solutionMain(" }
+};
+
+function renameMain(language: string, code: string): string {
+  const own = OWN_MAIN[language];
+  return own ? code.replace(own.pattern, own.renamed) : code;
+}
+
 const RUNTIMES: Record<string, Runtime> = {
   python: script(".py", process.platform === "win32" ? ["python", "py"] : ["python3", "python"], ["-I"]),
   javascript: script(".js", ["node"]),
   ruby: script(".rb", ["ruby"]),
   cpp: {
-    files: appended("main.cpp"),
+    files: (code, harness) => appended("main.cpp")(harness ? renameMain("cpp", code) : code, harness),
     steps: (dir) => [
       {
         commands: ["g++", "clang++"],
@@ -109,7 +120,7 @@ const RUNTIMES: Record<string, Runtime> = {
   },
   golang: {
     files: (code, harness) => [
-      { name: "solution.go", content: goSource(code) },
+      { name: "solution.go", content: goSource(harness ? renameMain("golang", code) : code) },
       ...(harness ? [{ name: "harness.go", content: goSource(harness) }] : [])
     ],
     steps: (dir, files) => [
@@ -121,11 +132,15 @@ const RUNTIMES: Record<string, Runtime> = {
 };
 
 /** The sentence telling the model where its harness goes for this language. */
-export function harnessPlacement(language: string): string {
+export function harnessPlacement(language: string, code = ""): string {
+  const own = OWN_MAIN[language];
+  const renamed = own?.pattern.test(code)
+    ? ` The solution's own main function is renamed before compiling: call it as ${own.renamed.replace(/^\w+\s+/, "")}).`
+    : "";
   const separate = RUNTIMES[language]?.separateHarness;
-  if (separate) return `${separate} Do not repeat or redefine the solution.`;
+  if (separate) return `${separate} Do not repeat or redefine the solution.${renamed}`;
   const main = language === "cpp" ? " It must define int main()." : "";
-  return `The harness is appended to the end of the solution file and run as one program, so do not repeat or redefine the solution.${main}`;
+  return `The harness is appended to the end of the solution file and run as one program, so do not repeat or redefine the solution.${main}${renamed}`;
 }
 
 const COMPILE_TIMEOUT_MS = 60000;
@@ -160,7 +175,7 @@ export function buildHarnessPrompt(
   language: string,
   code: string
 ): string {
-  return `Write a test harness in ${language} for the solution below. ${harnessPlacement(language)}
+  return `Write a test harness in ${language} for the solution below. ${harnessPlacement(language, code)}
 
 PROBLEM STATEMENT:
 ${problemInfo.problem_statement}

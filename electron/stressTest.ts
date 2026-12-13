@@ -33,7 +33,7 @@ export function buildStressPrompt(
   language: string,
   code: string
 ): string {
-  return `Write a randomized stress test harness in ${language} for the solution below. ${harnessPlacement(language)}
+  return `Write a randomized stress test harness in ${language} for the solution below. ${harnessPlacement(language, code)}
 
 PROBLEM STATEMENT:
 ${problemInfo.problem_statement}

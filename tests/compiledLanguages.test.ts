@@ -111,3 +111,61 @@ test("a compiled program that loops forever is stopped by the run time limit", a
   const output = await runProgram("cpp", "int main() { for (;;) {} }", { timeoutMs: 500 });
   assert.equal(output?.timedOut, true);
 });
+
+const STANDALONE: Record<string, { code: string; harness: string }> = {
+  cpp: {
+    code: `#include <iostream>
+int main() {
+    int a, b;
+    std::cin >> a >> b;
+    std::cout << a + b << std::endl;
+    return 0;
+}`,
+    harness: `#include <sstream>
+int main() {
+    std::istringstream in("2 3");
+    std::ostringstream out;
+    auto* oldIn = std::cin.rdbuf(in.rdbuf());
+    auto* oldOut = std::cout.rdbuf(out.rdbuf());
+    solution_main();
+    std::cin.rdbuf(oldIn);
+    std::cout.rdbuf(oldOut);
+    std::cout << (out.str() == "5\\n" ? "EXAMPLE 1 PASS" : "EXAMPLE 1 FAIL expected=5 actual=" + out.str()) << std::endl;
+    return 0;
+}`
+  },
+  golang: {
+    code: `package main
+
+var result int
+
+func main() {
+	result = 2 + 3
+}`,
+    harness: `package main
+
+import "fmt"
+
+func main() {
+	solutionMain()
+	if result == 5 {
+		fmt.Println("EXAMPLE 1 PASS")
+	} else {
+		fmt.Println("EXAMPLE 1 FAIL expected=5 actual=", result)
+	}
+}`
+  }
+};
+
+for (const [language, { code, harness }] of Object.entries(STANDALONE)) {
+  test(`a standalone ${language} program with its own main can still be checked`, async (t) => {
+    if (!(await runProgram(language, ""))) return t.skip(`${language} is not installed`);
+    assert.match(harnessPlacement(language, code), /renamed before compiling: call it as solution_?[mM]ain\(\)/);
+    assert.doesNotMatch(harnessPlacement(language, "int add();"), /renamed/);
+    const output = await runProgram(language, code, { harness });
+    assert.equal(output?.stderr, "");
+    assert.match(output?.stdout ?? "", /EXAMPLE 1 PASS/);
+    // Without a harness the program keeps its own entry point.
+    assert.equal((await runProgram(language, code))?.exitCode, 0);
+  });
+}
