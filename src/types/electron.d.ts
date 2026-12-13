@@ -101,6 +101,7 @@ export interface ElectronAPI {
 
   openSettingsPortal: () => Promise<void>
   getPlatform: () => string
+  getSandbox: () => Promise<"bwrap" | "sandbox-exec" | "none">
   
   // API & provider configuration methods
   getConfig: () => Promise<{

@@ -51,6 +51,10 @@ export function wrapCommand(
         "--ro-bind", "/", "/",
         "--dev", "/dev",
         "--proc", "/proc",
+        // Sockets of host services (D-Bus, Docker, the display) live here.
+        "--tmpfs", "/run",
+        "--tmpfs", "/tmp",
+        "--tmpfs", "/var/tmp",
         ...hide,
         "--bind", dir, dir,
         "--unshare-all",

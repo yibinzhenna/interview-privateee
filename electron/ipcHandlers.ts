@@ -6,9 +6,12 @@ import { configHelper } from "./ConfigHelper"
 import { APIProvider, isValidProvider } from "./providers"
 import { historyStore } from "./HistoryStore"
 import { isGrade } from "./history"
+import { detectSandbox } from "./sandbox"
 
 export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
   console.log("Initializing IPC handlers")
+
+  ipcMain.handle("get-sandbox", () => detectSandbox())
 
   // Configuration handlers
   ipcMain.handle("get-config", () => {

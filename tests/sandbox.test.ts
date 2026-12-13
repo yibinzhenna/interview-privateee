@@ -48,6 +48,7 @@ try {
 } catch (error) {
   console.log("OUTSIDE blocked");
 }
+console.log("RUN", fs.readdirSync("/run").length, "TMP", fs.readdirSync("/var/tmp").length);
 const socket = net.connect({ host: "1.1.1.1", port: 53, timeout: 2000 });
 socket.on("connect", () => { console.log("NETWORK open"); socket.destroy(); });
 socket.on("timeout", () => { console.log("NETWORK blocked"); socket.destroy(); });
@@ -60,6 +61,7 @@ socket.on("error", () => console.log("NETWORK blocked"));
     assert.match(output.stdout, /INSIDE ok/);
     assert.match(output.stdout, /OUTSIDE blocked/);
     assert.match(output.stdout, /NETWORK blocked/);
+    if (sandbox === "bwrap") assert.match(output.stdout, /RUN 0 TMP 0\n/);
     assert.equal(fs.existsSync(outside), false);
   } finally {
     fs.rmSync(outside, { force: true });
