@@ -235,7 +235,7 @@ const Solutions: React.FC<SolutionsProps> = ({
     useState<ProblemStatementData | null>(null)
   const [solutionData, setSolutionData] = useState<string | null>(null)
   const [streamingCode, setStreamingCode] = useState<string | null>(null)
-  const [coachMode, setCoachMode] = useState(false)
+  const [coachSetting, setCoachMode] = useState(false)
   // The type being solved comes from settings; a finished solution carries its own.
   const [configQuestionType, setConfigQuestionType] =
     useState<QuestionType>("coding")
@@ -244,6 +244,9 @@ const Solutions: React.FC<SolutionsProps> = ({
   const questionType = solvedQuestionType ?? configQuestionType
   const { sections } = QUESTION_MODES[questionType]
   const solutionLanguage = answerLanguage(questionType, currentLanguage)
+  // Hints and approach comparisons are written for algorithm problems only.
+  const isCoding = questionType === "coding"
+  const coachMode = coachSetting && isCoding
   const [revealedSolution, setRevealedSolution] = useState<string | null>(null)
   const solutionHidden = coachMode && revealedSolution !== solutionData
   const [verificationData, setVerificationData] =
@@ -695,7 +698,7 @@ const Solutions: React.FC<SolutionsProps> = ({
                       )
                     )}
 
-                    {!coachMode && (
+                    {isCoding && !coachMode && (
                       <CoachPanel key={`coach-${solutionData}`} code={solutionData} />
                     )}
 
@@ -705,6 +708,7 @@ const Solutions: React.FC<SolutionsProps> = ({
                       key={solutionData}
                       code={solutionData}
                       currentLanguage={currentLanguage}
+                      showApproaches={isCoding}
                     />
                   </>
                 )}

@@ -645,7 +645,8 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
               <span className="block text-xs text-white/60">
                 Hides the solution and shows hints one at a time, so you can
                 solve the problem yourself. You can reveal the solution at any
-                point. Uses one extra model call.
+                point. Uses one extra model call. Applies to coding questions
+                only.
               </span>
             </span>
           </label>

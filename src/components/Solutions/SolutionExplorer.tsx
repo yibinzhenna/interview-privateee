@@ -27,10 +27,12 @@ const CodeBlock = ({ code, language }: { code: string; language: string }) => (
 
 const SolutionExplorer = ({
   code,
-  currentLanguage
+  currentLanguage,
+  showApproaches = true
 }: {
   code: string
   currentLanguage: string
+  showApproaches?: boolean
 }) => {
   const [approaches, setApproaches] = useState<Approach[] | null>(null)
   const [approachesLoading, setApproachesLoading] = useState(false)
@@ -87,7 +89,7 @@ const SolutionExplorer = ({
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
+      <div className={showApproaches ? "space-y-2" : "hidden"}>
         <div className="flex items-center justify-between">
           <h2 className="text-[13px] font-medium text-white tracking-wide">
             Other approaches
