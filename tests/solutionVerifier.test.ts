@@ -194,3 +194,21 @@ test("code that reads stdin gets EOF instead of blocking", async () => {
   assert.equal(output?.timedOut, false);
   assert.ok(Date.now() - started < 4000);
 });
+
+test("a repair replaces the explanation and complexity along with the code", async () => {
+  const complete = async (prompt: string) =>
+    prompt.startsWith("Write a test harness")
+      ? "```javascript\n" + JS_HARNESS + "\n```"
+      : "1. Code:\n```javascript\n" + GOOD + "\n```\n2. Your Thoughts:\n- Use addition instead.\n3. Time complexity: O(n) because of reasons. Really.\n4. Space complexity: O(n) because of storage. Really.";
+  const result = await verifyAndRepair({
+    problemInfo,
+    language: "javascript",
+    solution: solution(BAD),
+    complete
+  });
+  assert.equal(result.solution.code, GOOD);
+  assert.ok(result.solution.thoughts.includes("Use addition instead."));
+  assert.ok(!result.solution.thoughts.includes("Add the numbers."));
+  assert.ok(result.solution.time_complexity.startsWith("O(n)"));
+  assert.ok(result.solution.space_complexity.startsWith("O(n)"));
+});

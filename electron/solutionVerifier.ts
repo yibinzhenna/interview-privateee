@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { parseSolutionResponse } from "./openaiRequestBuilder";
 import type { FormattedSolution, ProblemInfo } from "./openaiRequestBuilder";
 
 export type VerificationStatus =
@@ -127,7 +128,13 @@ ${code}
 TEST RUN OUTPUT:
 ${failureReport}
 
-Keep the same function, class, and method names and signatures so the existing tests still call it. Return only the corrected solution in one fenced code block.`;
+Keep the same function, class, and method names and signatures so the existing tests still call it.
+
+Respond in this format:
+1. Code: the corrected solution in one fenced code block
+2. Your Thoughts: a list of key insights and reasoning behind the corrected approach
+3. Time complexity: O(X) with a short explanation
+4. Space complexity: O(X) with a short explanation`;
 }
 
 export function parseVerificationOutput(stdout: string): ExampleResult[] {
@@ -327,11 +334,26 @@ export async function verifyAndRepair(
       .filter(Boolean)
       .join("\n")
       .slice(-3000) || (output.timedOut ? "Timed out." : "No output.");
-    const repaired = extractCodeBlock(
-      await complete(buildRepairPrompt(problemInfo, language, solution.code, report))
+    const response = await complete(
+      buildRepairPrompt(problemInfo, language, solution.code, report)
     );
+    const repaired = extractCodeBlock(response);
     if (!repaired || repaired === solution.code) break;
-    solution = { ...solution, code: repaired };
+    // Take the explanation and complexity from the repair so they match the new code.
+    const analysis = /time complexity/i.test(response)
+      ? parseSolutionResponse(response)
+      : null;
+    solution = {
+      ...solution,
+      ...(analysis
+        ? {
+            thoughts: analysis.thoughts,
+            time_complexity: analysis.time_complexity,
+            space_complexity: analysis.space_complexity
+          }
+        : {}),
+      code: repaired
+    };
   }
 
   // Never replace the original with a repair that is still wrong.
