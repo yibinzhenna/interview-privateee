@@ -54,7 +54,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onOpenSettings }) 
         <div className="bg-white/5 border border-white/10 rounded-lg p-4 mb-6">
           <h3 className="text-white/90 font-medium mb-2">Getting Started</h3>
           <p className="text-white/70 text-sm mb-3">
-            Before using the application, you need to configure your AI provider API key (OpenAI, Gemini, Claude, or DeepSeek).
+            Before using the application, choose an AI provider in Settings: an API key for OpenAI, Gemini, Claude, or DeepSeek, or a local model server such as Ollama, which needs no key.
           </p>
           <Button 
             className="w-full px-4 py-3 bg-white text-black rounded-xl font-medium hover:bg-white/90 transition-colors flex items-center justify-center gap-2"

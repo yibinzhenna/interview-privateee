@@ -1,4 +1,5 @@
 // Solutions.tsx
+import { SETTINGS_SAVED_EVENT } from "../lib/settingsEvents"
 import React, { useState, useEffect, useRef } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { SyntaxHighlighter, dracula } from "../components/shared/CodeHighlighter"
@@ -315,7 +316,11 @@ const Solutions: React.FC<SolutionsProps> = ({
       .catch(() => undefined)
   }
 
-  useEffect(refreshCoachMode, [])
+  useEffect(() => {
+    refreshCoachMode()
+    window.addEventListener(SETTINGS_SAVED_EVENT, refreshCoachMode)
+    return () => window.removeEventListener(SETTINGS_SAVED_EVENT, refreshCoachMode)
+  }, [])
 
   const { showToast } = useToast()
 
