@@ -53,6 +53,8 @@ export function wrapCommand(
         "--proc", "/proc",
         // Sockets of host services (D-Bus, Docker, the display) live here.
         "--tmpfs", "/run",
+        // NixOS keeps its system programs under /run.
+        "--ro-bind-try", "/run/current-system", "/run/current-system",
         "--tmpfs", "/tmp",
         "--tmpfs", "/var/tmp",
         ...hide,
