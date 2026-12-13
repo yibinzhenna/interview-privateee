@@ -48,7 +48,7 @@ try {
 } catch (error) {
   console.log("OUTSIDE blocked");
 }
-console.log("RUN", fs.readdirSync("/run").length, "TMP", fs.readdirSync("/var/tmp").length);
+if (process.platform === "linux") console.log("RUN", fs.readdirSync("/run").length, "TMP", fs.readdirSync("/var/tmp").length);
 const socket = net.connect({ host: "1.1.1.1", port: 53, timeout: 2000 });
 socket.on("connect", () => { console.log("NETWORK open"); socket.destroy(); });
 socket.on("timeout", () => { console.log("NETWORK blocked"); socket.destroy(); });
