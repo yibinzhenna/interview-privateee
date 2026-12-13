@@ -27,6 +27,19 @@ const HARNESS = [
   "```"
 ].join("\n");
 
+const STRESS = [
+  "```python",
+  "import random",
+  "rng = random.Random(12345)",
+  "n = 0",
+  "for _ in range(50):",
+  "    a, b = rng.randint(-9, 9), rng.randint(-9, 9)",
+  "    assert add(a, b) == sum([a, b])",
+  "    n += 1",
+  'print("STRESS DONE", n)',
+  "```"
+].join("\n");
+
 function textOf(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
@@ -37,6 +50,7 @@ function textOf(content: unknown): string {
 
 function replyFor(prompt: string): string {
   if (prompt.includes("Write a test harness")) return HARNESS;
+  if (prompt.includes("Write a randomized stress test")) return STRESS;
   if (prompt.includes("why is this fast")) return FOLLOW_UP_ANSWER;
   return SOLUTION;
 }

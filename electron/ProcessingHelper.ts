@@ -48,6 +48,7 @@ import {
   parseApproachesResponse
 } from "./followUp"
 import type { FollowUpTurn } from "./followUp"
+import { stressTest } from "./stressTest"
 import { historyStore } from "./HistoryStore"
 import {
   MODE_SYSTEM_PROMPT,
@@ -1599,6 +1600,18 @@ If you include code examples, use proper markdown code blocks with language spec
       }
       return approaches
     })
+  }
+
+  public stressTestSolution(code: string) {
+    return this.exploreSolution(code, (problemInfo, language, signal) =>
+      stressTest({
+        problemInfo,
+        language,
+        code,
+        complete: (prompt) => this.completeText(prompt, signal),
+        signal
+      })
+    )
   }
 
   private saveToHistory(solution: unknown): void {
