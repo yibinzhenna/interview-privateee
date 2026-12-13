@@ -24,6 +24,12 @@ jobs:
         node-version: 20
         cache: 'npm'
       
+    - name: Setup Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: stable
+        cache: false
+
     - name: Install the Linux sandbox
       if: runner.os == 'Linux'
       run: |
