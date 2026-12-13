@@ -59,6 +59,10 @@ test("upsertEntry keeps the review schedule when a problem is solved again and c
   assert.equal(merged[0].reviewCount, 1);
   assert.equal(merged[0].dueAt, reviewed.dueAt);
 
+  const failing = upsertEntry(merged, entry("Problem A", "broken = 3"), true);
+  assert.equal(failing[0].code, "y = 2");
+  assert.equal(upsertEntry([], entry("Problem C", "broken = 3"), true)[0].code, "broken = 3");
+
   const many = Array.from({ length: MAX_HISTORY_ENTRIES }, (_, i) => entry(`Problem ${i}`));
   const capped = upsertEntry(many, entry("Newest"));
   assert.equal(capped.length, MAX_HISTORY_ENTRIES);

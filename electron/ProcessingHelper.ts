@@ -350,7 +350,7 @@ export class ProcessingHelper {
           this.deps.PROCESSING_EVENTS.SOLUTION_SUCCESS,
           result.data
         )
-        this.saveToHistory((result.data as { code?: unknown } | undefined)?.code)
+        this.saveToHistory(result.data)
         this.deps.setView("solutions")
       } catch (error: any) {
         mainWindow.webContents.send(
@@ -1462,11 +1462,16 @@ If you include code examples, use proper markdown code blocks with language spec
     })
   }
 
-  private saveToHistory(code: unknown): void {
+  private saveToHistory(solution: unknown): void {
     try {
+      const { code, verification } = (solution ?? {}) as {
+        code?: unknown
+        verification?: { status?: string }
+      }
       const problemInfo = this.deps.getProblemInfo() as ProblemInfo | null
       if (!configHelper.loadConfig().saveHistory || !problemInfo || typeof code !== "string") return
-      historyStore.save(problemInfo, this.solutionLanguage ?? "", code)
+      const failedExamples = verification?.status === "failed" || verification?.status === "error"
+      historyStore.save(problemInfo, this.solutionLanguage ?? "", code, failedExamples)
     } catch (error) {
       console.error("Could not save the problem to history:", error)
     }

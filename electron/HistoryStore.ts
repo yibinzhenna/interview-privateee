@@ -41,9 +41,14 @@ export class HistoryStore {
     fs.renameSync(temporary, this.filePath)
   }
 
-  public save(problemInfo: ProblemInfo, language: string, code: string): void {
+  public save(
+    problemInfo: ProblemInfo,
+    language: string,
+    code: string,
+    failedExamples = false
+  ): void {
     const entry = createEntry(problemInfo, language, code, Date.now())
-    if (entry) this.write(upsertEntry(this.list(), entry))
+    if (entry) this.write(upsertEntry(this.list(), entry, failedExamples))
   }
 
   public review(id: string, grade: Grade): HistoryEntry | null {

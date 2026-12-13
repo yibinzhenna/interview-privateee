@@ -112,12 +112,21 @@ export function createEntry(
   };
 }
 
-/** Adds an entry, newest first. Solving a saved problem again keeps its review schedule. */
-export function upsertEntry(entries: HistoryEntry[], entry: HistoryEntry): HistoryEntry[] {
+/**
+ * Adds an entry, newest first. Solving a saved problem again keeps its review schedule,
+ * and keeps the saved code too when the new code failed the examples.
+ */
+export function upsertEntry(
+  entries: HistoryEntry[],
+  entry: HistoryEntry,
+  failedExamples = false
+): HistoryEntry[] {
   const existing = entries.find((item) => item.id === entry.id);
-  const merged: HistoryEntry = existing
-    ? { ...existing, language: entry.language, code: entry.code, topics: entry.topics }
-    : entry;
+  const merged: HistoryEntry = !existing
+    ? entry
+    : failedExamples
+    ? existing
+    : { ...existing, language: entry.language, code: entry.code, topics: entry.topics };
   return [merged, ...entries.filter((item) => item.id !== entry.id)].slice(0, MAX_HISTORY_ENTRIES);
 }
 
