@@ -235,7 +235,7 @@ async function main(): Promise<void> {
   // Without a runtime every answer would count as wrong, so leave the language out.
   const languages: string[] = [];
   for (const language of requested) {
-    if (await runProgram(language, "")) languages.push(language);
+    if ((await runProgram(language, ""))?.exitCode === 0) languages.push(language);
     else console.log(`NOT RUN: ${language} (no ${language} runtime installed)`);
   }
 
