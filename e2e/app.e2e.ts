@@ -7,19 +7,10 @@ import { _electron as electron } from "playwright-core";
 import { FAKE_MODEL, FOLLOW_UP_ANSWER, startFakeModelServer } from "./fakeModelServer";
 
 const repoRoot = path.resolve(__dirname, "..", "..");
-const packageName = JSON.parse(
-  fs.readFileSync(path.join(repoRoot, "package.json"), "utf8")
-).name as string;
 
 test("a typed question is solved, checked against its example, and answers a follow-up", async () => {
   const server = await startFakeModelServer();
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
-  // Electron keeps app data under one of these, depending on the OS.
-  const appDataDirs = [
-    path.join(home, "config"),
-    path.join(home, "AppData", "Roaming"),
-    path.join(home, "Library", "Application Support")
-  ];
   const config = {
     apiKey: "",
     apiProvider: "custom",
@@ -34,12 +25,7 @@ test("a typed question is solved, checked against its example, and answers a fol
     saveHistory: true,
     questionType: "coding"
   };
-  for (const dir of appDataDirs) {
-    for (const name of [packageName, "Electron"]) {
-      fs.mkdirSync(path.join(dir, name), { recursive: true });
-      fs.writeFileSync(path.join(dir, name, "config.json"), JSON.stringify(config));
-    }
-  }
+  fs.writeFileSync(path.join(home, "config.json"), JSON.stringify(config));
 
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
@@ -51,10 +37,7 @@ test("a typed question is solved, checked against its example, and answers a fol
     env: {
       ...env,
       NODE_ENV: "production",
-      HOME: home,
-      USERPROFILE: home,
-      APPDATA: appDataDirs[1],
-      XDG_CONFIG_HOME: appDataDirs[0]
+      INTERVIEW_CODER_DATA_DIR: home
     }
   });
   try {
@@ -74,6 +57,10 @@ test("a typed question is solved, checked against its example, and answers a fol
     assert.ok(
       server.prompts.some((prompt) => prompt.includes("Add two numbers")),
       "the typed question reached the model server"
+    );
+    assert.ok(
+      fs.existsSync(path.join(home, "history.json")),
+      "history was saved in the test's own data directory"
     );
     assert.ok(
       server.prompts.some((prompt) => prompt.includes("Write a test harness")),
