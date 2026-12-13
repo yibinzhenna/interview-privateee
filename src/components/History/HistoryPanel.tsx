@@ -8,12 +8,13 @@ import { GRADE_LABELS, describeDue } from "./labels"
 
 const buttonClass =
   "text-xs text-white bg-white/10 hover:bg-white/20 rounded px-2 py-1 transition disabled:opacity-50"
-const VISIBLE_ENTRIES = 20
+const PAGE_SIZE = 20
 
 const HistoryPanel = () => {
   const [entries, setEntries] = useState<HistoryEntry[]>([])
   const [open, setOpen] = useState(false)
   const [openEntry, setOpenEntry] = useState<string | null>(null)
+  const [visible, setVisible] = useState(PAGE_SIZE)
   const [error, setError] = useState<string | null>(null)
 
   const load = async () => {
@@ -77,7 +78,7 @@ const HistoryPanel = () => {
               {error}
             </p>
           )}
-          {ordered.slice(0, VISIBLE_ENTRIES).map((entry) => (
+          {ordered.slice(0, visible).map((entry) => (
             <div key={entry.id} className="rounded bg-white/5 border border-white/10 p-2 space-y-1">
               <div className="flex items-start justify-between gap-2">
                 <p className="font-medium text-white">{entry.title}</p>
@@ -150,10 +151,14 @@ const HistoryPanel = () => {
               </div>
             </div>
           ))}
-          {ordered.length > VISIBLE_ENTRIES && (
-            <p className="text-xs text-white/60">
-              Showing {VISIBLE_ENTRIES} of {ordered.length} problems.
-            </p>
+          {ordered.length > visible && (
+            <button
+              type="button"
+              onClick={() => setVisible(visible + PAGE_SIZE)}
+              className={`${buttonClass} mr-2`}
+            >
+              Show more ({ordered.length - visible} hidden)
+            </button>
           )}
           <button
             type="button"
