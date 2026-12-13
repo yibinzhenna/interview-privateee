@@ -288,6 +288,45 @@ export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
     }
   )
 
+  ipcMain.handle("mock-interview-start", async (_event, difficulty: unknown, topic: unknown) => {
+    return (await deps.processingHelper?.startMockInterview(difficulty, topic)) ?? notReady
+  })
+
+  ipcMain.handle(
+    "mock-interview-reply",
+    async (_event, payload: { problem?: unknown; turns?: unknown; minutesLeft?: unknown }) => {
+      return (
+        (await deps.processingHelper?.replyInMockInterview(
+          payload?.problem,
+          payload?.turns,
+          payload?.minutesLeft
+        )) ?? notReady
+      )
+    }
+  )
+
+  ipcMain.handle(
+    "mock-interview-score",
+    async (
+      _event,
+      payload: {
+        problem?: unknown
+        turns?: unknown
+        minutesUsed?: unknown
+        minutesAllowed?: unknown
+      }
+    ) => {
+      return (
+        (await deps.processingHelper?.scoreMockInterview(
+          payload?.problem,
+          payload?.turns,
+          payload?.minutesUsed,
+          payload?.minutesAllowed
+        )) ?? notReady
+      )
+    }
+  )
+
   ipcMain.handle("transcribe-audio", async (_event, audio: unknown) => {
     return (await deps.processingHelper?.transcribeAudio(audio)) ?? notReady
   })

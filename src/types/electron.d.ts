@@ -85,6 +85,34 @@ export interface ElectronAPI {
     audio: Uint8Array
   ) => Promise<{ success: true; data: string } | { success: false; error: string }>
   solveQuestion: (question: string) => Promise<{ success: boolean; error?: string }>
+  startMockInterview: (
+    difficulty: import("../../electron/mockInterview").Difficulty,
+    topic: string
+  ) => Promise<
+    | {
+        success: true
+        data: {
+          problem: import("../../electron/mockInterview").MockProblem
+          difficulty: import("../../electron/mockInterview").Difficulty
+          minutes: number
+        }
+      }
+    | { success: false; error: string }
+  >
+  replyInMockInterview: (payload: {
+    problem: import("../../electron/mockInterview").MockProblem
+    turns: import("../../electron/mockInterview").MockTurn[]
+    minutesLeft: number
+  }) => Promise<{ success: true; data: string } | { success: false; error: string }>
+  scoreMockInterview: (payload: {
+    problem: import("../../electron/mockInterview").MockProblem
+    turns: import("../../electron/mockInterview").MockTurn[]
+    minutesUsed: number
+    minutesAllowed: number
+  }) => Promise<
+    | { success: true; data: import("../../electron/mockInterview").Scorecard }
+    | { success: false; error: string }
+  >
   askFollowUp: (payload: {
     code: string
     question: string

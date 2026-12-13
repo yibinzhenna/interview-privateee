@@ -49,6 +49,17 @@ import {
 } from "./followUp"
 import type { FollowUpTurn } from "./followUp"
 import { stressTest } from "./stressTest"
+import {
+  INTERVIEW_MINUTES,
+  buildInterviewerPrompt,
+  buildMockProblemPrompt,
+  buildScorecardPrompt,
+  isDifficulty,
+  parseMockProblem,
+  parseScorecard,
+  sanitizeProblem,
+  sanitizeTurns
+} from "./mockInterview"
 import { historyStore } from "./HistoryStore"
 import {
   MODE_SYSTEM_PROMPT,
@@ -1612,6 +1623,91 @@ If you include code examples, use proper markdown code blocks with language spec
         signal
       })
     )
+  }
+
+  // Mock interviews keep their state in the window; each call here is one model request.
+  private async mockInterviewRequest<T>(
+    run: (language: string, signal: AbortSignal) => Promise<T>
+  ): Promise<{ success: true; data: T } | { success: false; error: string }> {
+    this.initializeAIClient()
+    const controller = new AbortController()
+    this.exploreAbortControllers.add(controller)
+    try {
+      return { success: true, data: await run(await this.getLanguage(), controller.signal) }
+    } catch (error) {
+      if (controller.signal.aborted) return { success: false, error: "Canceled." }
+      console.error("Mock interview request failed:", error)
+      return { success: false, error: this.formatRequestError(error) }
+    } finally {
+      this.exploreAbortControllers.delete(controller)
+    }
+  }
+
+  public startMockInterview(difficulty: unknown, topic: unknown) {
+    return this.mockInterviewRequest(async (_language, signal) => {
+      const level = isDifficulty(difficulty) ? difficulty : "medium"
+      let practiced: string[] = []
+      try {
+        practiced = historyStore.list().map((entry) => entry.title)
+      } catch {
+        practiced = []
+      }
+      const problem = parseMockProblem(
+        await this.completeText(
+          buildMockProblemPrompt(level, typeof topic === "string" ? topic : "", practiced),
+          signal
+        )
+      )
+      if (!problem) throw new Error("The model did not return a problem. Try again.")
+      return { problem, difficulty: level, minutes: INTERVIEW_MINUTES[level] }
+    })
+  }
+
+  public replyInMockInterview(problem: unknown, turns: unknown, minutesLeft: unknown) {
+    return this.mockInterviewRequest(async (language, signal) => {
+      const asked = sanitizeProblem(problem)
+      const said = sanitizeTurns(turns)
+      if (!asked || said[said.length - 1]?.role !== "candidate") {
+        throw new Error("Type a message to the interviewer first.")
+      }
+      const reply = (
+        await this.completeText(
+          buildInterviewerPrompt(asked, said, language, Number(minutesLeft) || 0),
+          signal
+        )
+      ).trim()
+      if (!reply) throw new Error("The model returned an empty reply. Try again.")
+      return reply
+    })
+  }
+
+  public scoreMockInterview(
+    problem: unknown,
+    turns: unknown,
+    minutesUsed: unknown,
+    minutesAllowed: unknown
+  ) {
+    return this.mockInterviewRequest(async (language, signal) => {
+      const asked = sanitizeProblem(problem)
+      const said = sanitizeTurns(turns)
+      if (!asked || !said.some((turn) => turn.role === "candidate")) {
+        throw new Error("Say something to the interviewer before asking for a scorecard.")
+      }
+      const scorecard = parseScorecard(
+        await this.completeText(
+          buildScorecardPrompt(
+            asked,
+            said,
+            language,
+            Number(minutesUsed) || 0,
+            Number(minutesAllowed) || 0
+          ),
+          signal
+        )
+      )
+      if (!scorecard) throw new Error("The model did not return a scorecard. Try again.")
+      return scorecard
+    })
   }
 
   private saveToHistory(solution: unknown): void {

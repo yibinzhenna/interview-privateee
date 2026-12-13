@@ -4,6 +4,7 @@ import ScreenshotQueue from "../components/Queue/ScreenshotQueue"
 import QueueCommands from "../components/Queue/QueueCommands"
 import HistoryPanel from "../components/History/HistoryPanel"
 import QuestionBox from "../components/Queue/QuestionBox"
+import MockInterviewPanel from "../components/Queue/MockInterviewPanel"
 
 import { useToast } from "../contexts/toast"
 import { Screenshot } from "../types/screenshots"
@@ -151,6 +152,7 @@ const Queue: React.FC<QueueProps> = ({
           />
         </div>
         <QuestionBox />
+        <MockInterviewPanel />
         <HistoryPanel />
       </div>
     </div>

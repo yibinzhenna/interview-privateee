@@ -220,6 +220,12 @@ const electronAPI = {
     question: string
     history: { question: string; answer: string }[]
   }) => ipcRenderer.invoke("ask-follow-up", payload),
+  startMockInterview: (difficulty: string, topic: string) =>
+    ipcRenderer.invoke("mock-interview-start", difficulty, topic),
+  replyInMockInterview: (payload: unknown) =>
+    ipcRenderer.invoke("mock-interview-reply", payload),
+  scoreMockInterview: (payload: unknown) =>
+    ipcRenderer.invoke("mock-interview-score", payload),
   transcribeAudio: (audio: Uint8Array) => ipcRenderer.invoke("transcribe-audio", audio),
   solveQuestion: (question: string) => ipcRenderer.invoke("solve-question", question),
   checkApiKey: () => ipcRenderer.invoke("check-api-key"),

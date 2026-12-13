@@ -40,6 +40,21 @@ const STRESS = [
   "```"
 ].join("\n");
 
+export const MOCK_PROBLEM = {
+  title: "Largest of three",
+  statement: "Return the largest of three integers.",
+  constraints: "-1000 <= a, b, c <= 1000",
+  examples: ["Input: 1, 5, 3 Output: 5"]
+};
+export const INTERVIEWER_REPLY = "What is the time complexity of that?";
+export const SCORECARD = {
+  scores: { problem_solving: 4, correctness: 5, complexity: 3, communication: 4 },
+  verdict: "hire",
+  summary: "Solved it directly and explained the idea.",
+  strengths: ["Used the built-in max correctly."],
+  improvements: ["State the complexity before being asked."]
+};
+
 function textOf(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
@@ -52,6 +67,9 @@ function replyFor(prompt: string): string {
   if (prompt.includes("Write a test harness")) return HARNESS;
   if (prompt.includes("Write a randomized stress test")) return STRESS;
   if (prompt.includes("why is this fast")) return FOLLOW_UP_ANSWER;
+  if (prompt.includes("Set one")) return JSON.stringify(MOCK_PROBLEM);
+  if (prompt.includes("writing up a coding interview")) return JSON.stringify(SCORECARD);
+  if (prompt.includes("running a coding interview")) return INTERVIEWER_REPLY;
   return SOLUTION;
 }
 

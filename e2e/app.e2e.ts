@@ -4,7 +4,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { _electron as electron } from "playwright-core";
-import { FAKE_MODEL, FOLLOW_UP_ANSWER, startFakeModelServer } from "./fakeModelServer";
+import {
+  FAKE_MODEL,
+  FOLLOW_UP_ANSWER,
+  INTERVIEWER_REPLY,
+  MOCK_PROBLEM,
+  SCORECARD,
+  startFakeModelServer
+} from "./fakeModelServer";
 
 const repoRoot = path.resolve(__dirname, "..", "..");
 
@@ -43,6 +50,28 @@ test("a typed question is solved, checked against its example, and answers a fol
   try {
     const page = await app.firstWindow();
     page.setDefaultTimeout(60_000);
+
+    await page.getByRole("button", { name: "Mock interview", exact: true }).click();
+    await page.getByRole("button", { name: "Start interview" }).click();
+    await page.getByText(MOCK_PROBLEM.statement).waitFor();
+    await page.getByRole("timer").getByText(/^\d+:\d\d left$/).waitFor();
+    await page.getByLabel("Message to the interviewer").fill("return max(a, b, c)");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await page.getByText(INTERVIEWER_REPLY).waitFor();
+    await page.getByRole("button", { name: "Finish and get scorecard" }).click();
+    await page.getByText("Scorecard:").waitFor();
+    await page.getByText("Correctness: 5/5").waitFor();
+    await page.getByText(SCORECARD.improvements[0]).waitFor();
+    assert.ok(
+      server.prompts.some(
+        (prompt) =>
+          prompt.includes("writing up a coding interview") &&
+          prompt.includes("CANDIDATE: return max(a, b, c)") &&
+          prompt.includes(`INTERVIEWER: ${INTERVIEWER_REPLY}`)
+      ),
+      "the scorecard request carried the whole conversation"
+    );
+    await page.getByRole("button", { name: "Hide mock interview" }).click();
 
     await page.locator("#typed-question").fill("Add two numbers. Example: add(2, 3) returns 5.");
     await page.getByRole("button", { name: "Solve", exact: true }).click();
