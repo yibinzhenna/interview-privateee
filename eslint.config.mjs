@@ -29,8 +29,11 @@ export default [
     },
     rules: {
       ...tseslintPlugin.configs.recommended.rules,
-      // TypeScript resolves names itself and knows the ambient types.
-      "no-undef": "off",
     },
+  },
+  {
+    // TypeScript resolves names itself; plain JS still needs the rule.
+    files: ["**/*.{ts,tsx}"],
+    rules: { "no-undef": "off" },
   },
 ];
