@@ -1446,8 +1446,8 @@ If you include code examples, use proper markdown code blocks with language spec
       const approaches = parseApproachesResponse(
         await this.completeText(buildApproachesPrompt(problemInfo, language, code), signal)
       )
-      if (approaches.length === 0) {
-        throw new Error("The model did not return any approaches. Try again.")
+      if (approaches.length < 2) {
+        throw new Error("The model did not return approaches to compare. Try again.")
       }
       return approaches
     })
