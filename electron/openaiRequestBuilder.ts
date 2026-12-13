@@ -358,7 +358,7 @@ export function parseSolutionResponse(responseContent: string): FormattedSolutio
   }
 
   const timeComplexityPattern =
-    /Time complexity:?\s*([^\n]+(?:\n[^\n]+)*?)(?=\n\s*Space complexity|$)/i;
+    /Time complexity:?\s*([^\n]+(?:\n[^\n]+)*?)(?=\n\s*(?:\d+[.)]\s*)?[*#\s]*Space complexity|$)/i;
   const spaceComplexityPattern =
     /Space complexity:?\s*([^\n]+(?:\n[^\n]+)*?)(?=\n\s*[A-Z]|$)/i;
 
