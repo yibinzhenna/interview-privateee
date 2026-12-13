@@ -599,6 +599,14 @@ const Solutions: React.FC<SolutionsProps> = ({
                 )}
 
                 {solutionData && coachMode && (
+                  <ContentSection
+                    title="Problem Statement"
+                    content={problemStatementData?.problem_statement}
+                    isLoading={!problemStatementData}
+                  />
+                )}
+
+                {solutionData && coachMode && (
                   <CoachPanel key={solutionData} code={solutionData} autoLoad />
                 )}
 
