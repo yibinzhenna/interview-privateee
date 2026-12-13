@@ -177,7 +177,7 @@ function escapeRegExp(value: string): string {
  */
 function sectionText(content: string, heading: string, headings: string[]): string {
   const marker = (title: string) =>
-    `(?:^|\\n)[ \\t]*(?:\\d+[.)][ \\t]*)?[#*_ \\t]*${escapeRegExp(title)}[*_ \\t]*(?::[*_ \\t]*|(?=\\n|$))`;
+    `(?:^|\\n)[ \\t]*(?:\\d+[.)][ \\t]*)?[#*_ \\t]*${escapeRegExp(title)}[*_ \\t]*(?::[*_ \\t]*|[#*_ \\t]*(?=\\r?\\n|$))`;
   const start = content.match(new RegExp(marker(heading), "i"));
   if (!start || start.index === undefined) return "";
   const rest = content.slice(start.index + start[0].length);

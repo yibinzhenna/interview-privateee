@@ -143,6 +143,15 @@ test("parseModeSolutionResponse keeps a note whose sentence starts like another 
     "Constant time.\nEdge cases matter little here, so no index is needed."
   );
   assert.equal(parsed?.space_complexity, "None.");
+
+  const windows = parseModeSolutionResponse(
+    "sql",
+    "Query:\r\n```sql\r\nSELECT 1;\r\n```\r\n## How it works ##\r\n- One row.\r\n" +
+      "**Performance and indexes**\r\nConstant time.\r\n## Edge cases\r\nNone."
+  );
+  assert.deepEqual(windows?.thoughts, ["One row."]);
+  assert.equal(windows?.time_complexity, "Constant time.");
+  assert.equal(windows?.space_complexity, "None.");
 });
 
 test("history files a non-coding question under the given topic", () => {
