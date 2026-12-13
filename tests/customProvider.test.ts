@@ -131,6 +131,7 @@ test("isModelListResponse accepts model lists and rejects web pages and other JS
 test("isUnencryptedRemoteUrl flags http only for hosts other than this computer", () => {
   assert.equal(isUnencryptedRemoteUrl("http://192.168.1.20:11434/v1"), true);
   assert.equal(isUnencryptedRemoteUrl("http://example.com/v1"), true);
+  assert.equal(isUnencryptedRemoteUrl("http://127.example.com/v1"), true);
   assert.equal(isUnencryptedRemoteUrl("http://localhost:11434/v1"), false);
   assert.equal(isUnencryptedRemoteUrl("http://127.0.0.1:1234/v1"), false);
   assert.equal(isUnencryptedRemoteUrl("http://[::1]:1234/v1"), false);

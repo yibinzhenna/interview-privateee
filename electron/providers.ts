@@ -292,7 +292,7 @@ export function isUnencryptedRemoteUrl(value: unknown): boolean {
   const url = new URL(normalized);
   const host = url.hostname.replace(/^\[|\]$/g, "");
   const isLoopback =
-    host === "localhost" || host === "::1" || /^127\./.test(host);
+    host === "localhost" || host === "::1" || /^127(\.\d{1,3}){3}$/.test(host);
   return url.protocol === "http:" && !isLoopback;
 }
 
