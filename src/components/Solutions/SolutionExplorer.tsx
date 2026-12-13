@@ -1,6 +1,6 @@
 // SolutionExplorer.tsx
 // Compare approaches and ask follow-up questions about the finished solution.
-import React, { useState } from "react"
+import React, { useEffect, useState } from "react"
 import { SyntaxHighlighter, dracula } from "../shared/CodeHighlighter"
 import { splitAnswer } from "../../../electron/followUp"
 import type { Approach, FollowUpTurn } from "../../../electron/followUp"
@@ -39,6 +39,11 @@ const SolutionExplorer = ({
   const [approachesError, setApproachesError] = useState<string | null>(null)
   const [openApproach, setOpenApproach] = useState<number | null>(null)
 
+  type StressResponse = Awaited<ReturnType<typeof window.electronAPI.stressTestSolution>>
+  const [stress, setStress] = useState<Extract<StressResponse, { success: true }>["data"] | null>(null)
+  const [stressLoading, setStressLoading] = useState(false)
+  const [stressError, setStressError] = useState<string | null>(null)
+
   const [turns, setTurns] = useState<FollowUpTurn[]>([])
   const [question, setQuestion] = useState("")
   const [asking, setAsking] = useState(false)
@@ -58,6 +63,31 @@ const SolutionExplorer = ({
       setApproachesError("Could not compare approaches. Try again.")
     } finally {
       setApproachesLoading(false)
+    }
+  }
+
+  const [unsandboxed, setUnsandboxed] = useState(false)
+  useEffect(() => {
+    window.electronAPI
+      .getSandbox()
+      .then((kind) => setUnsandboxed(kind === "none"))
+      .catch(() => undefined)
+  }, [])
+
+  const runStressTest = async () => {
+    setStressLoading(true)
+    setStressError(null)
+    try {
+      const result = await window.electronAPI.stressTestSolution(code)
+      if (result.success) {
+        setStress(result.data)
+      } else {
+        setStressError(result.error)
+      }
+    } catch {
+      setStressError("Could not run the stress test. Try again.")
+    } finally {
+      setStressLoading(false)
     }
   }
 
@@ -89,6 +119,79 @@ const SolutionExplorer = ({
 
   return (
     <div className="space-y-4">
+      <div className={showApproaches ? "space-y-2" : "hidden"}>
+        <div className="flex items-center justify-between">
+          <h2 className="text-[13px] font-medium text-white tracking-wide">
+            Stress test
+          </h2>
+          <button
+            type="button"
+            onClick={runStressTest}
+            disabled={stressLoading}
+            className="text-xs text-white bg-white/10 hover:bg-white/20 rounded px-2 py-1 transition disabled:opacity-50"
+          >
+            {stressLoading ? "Testing..." : stress ? "Run again" : "Try random inputs"}
+          </button>
+        </div>
+        {!stress && !stressError && (
+          <p className="text-xs text-white/60">
+            Compares this solution with a brute-force version on random small
+            inputs, to catch bugs the examples miss. Uses one or two model calls.
+            {unsandboxed &&
+              " The test is model-written code and runs on this computer without a sandbox."}
+          </p>
+        )}
+        {stressError && (
+          <p className="text-xs text-red-400" role="alert">
+            {stressError}
+          </p>
+        )}
+        {stress && (
+          <div className="rounded bg-white/5 border border-white/10 p-2 space-y-1 text-[13px] leading-[1.4] text-gray-100">
+            {stress.status === "passed" && (
+              <p className="text-green-400">
+                Matched a brute-force version on {stress.cases} random inputs.
+              </p>
+            )}
+            {stress.status === "failed" && stress.counterexample && (
+              <>
+                <p className="text-red-400">
+                  Disagrees with a brute-force version on this input:
+                </p>
+                <p className="font-mono text-xs break-all">
+                  <strong>Input:</strong> {stress.counterexample.input}
+                </p>
+                <p className="font-mono text-xs break-all">
+                  <strong>Brute force:</strong> {stress.counterexample.expected}
+                </p>
+                <p className="font-mono text-xs break-all">
+                  <strong>This solution:</strong> {stress.counterexample.actual}
+                </p>
+                {stress.fixedCode ? (
+                  <>
+                    <p>A corrected version that matches on every random input:</p>
+                    <CodeBlock code={stress.fixedCode} language={currentLanguage} />
+                  </>
+                ) : (
+                  <p className="text-xs text-white/60">
+                    The brute-force version is model-written too, so check which
+                    of the two is right.
+                  </p>
+                )}
+              </>
+            )}
+            {(stress.status === "error" || stress.status === "unsupported") && (
+              <p className="text-yellow-400">
+                {stress.message || "The stress test could not run."}
+              </p>
+            )}
+            {stress.sandboxed === false && stress.status !== "unsupported" && (
+              <p className="text-xs opacity-60">Ran without a sandbox on this computer.</p>
+            )}
+          </div>
+        )}
+      </div>
+
       <div className={showApproaches ? "space-y-2" : "hidden"}>
         <div className="flex items-center justify-between">
           <h2 className="text-[13px] font-medium text-white tracking-wide">

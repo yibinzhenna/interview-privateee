@@ -260,6 +260,10 @@ export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
     return (await deps.processingHelper?.generateApproaches(code)) ?? notReady
   })
 
+  ipcMain.handle("stress-test-solution", async (_event, code: string) => {
+    return (await deps.processingHelper?.stressTestSolution(code)) ?? notReady
+  })
+
   ipcMain.handle("generate-coaching", async (_event, code: string) => {
     return (await deps.processingHelper?.generateCoaching(code)) ?? notReady
   })

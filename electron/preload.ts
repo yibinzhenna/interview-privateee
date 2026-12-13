@@ -211,6 +211,8 @@ const electronAPI = {
   clearHistory: () => ipcRenderer.invoke("clear-history"),
   generateCoaching: (code: string) =>
     ipcRenderer.invoke("generate-coaching", code),
+  stressTestSolution: (code: string) =>
+    ipcRenderer.invoke("stress-test-solution", code),
   generateApproaches: (code: string) =>
     ipcRenderer.invoke("generate-approaches", code),
   askFollowUp: (payload: {

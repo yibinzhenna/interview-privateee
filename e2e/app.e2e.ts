@@ -50,6 +50,9 @@ test("a typed question is solved, checked against its example, and answers a fol
     await page.getByText("Passed 1/1 examples").waitFor();
     await page.getByText("return a + b").first().waitFor();
 
+    await page.getByRole("button", { name: "Try random inputs" }).click();
+    await page.getByText("Matched a brute-force version on 50 random inputs.").waitFor();
+
     await page.getByLabel("Follow-up question").fill("why is this fast?");
     await page.getByRole("button", { name: "Ask", exact: true }).click();
     await page.getByText(FOLLOW_UP_ANSWER).waitFor();

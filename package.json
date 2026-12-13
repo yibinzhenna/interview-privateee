@@ -5,7 +5,7 @@
   "scripts": {
     "clean": "npx rimraf dist dist-electron dist-test",
     "dev": "cross-env NODE_ENV=development npm run clean && concurrently \"tsc -w -p tsconfig.electron.json\" \"vite\" \"wait-on -t 30000 http://localhost:54321 && electron ./dist-electron/main.js\"",
-    "test": "tsc -p tsconfig.test.json && node --test dist-test/tests/providers.test.js dist-test/tests/openaiRequestBuilder.test.js dist-test/tests/noPaywallGating.test.js dist-test/tests/solutionVerifier.test.js dist-test/tests/streaming.test.js dist-test/tests/customProvider.test.js dist-test/tests/followUp.test.js dist-test/tests/history.test.js dist-test/tests/questionModes.test.js dist-test/tests/voice.test.js dist-test/tests/benchmark.test.js dist-test/tests/sandbox.test.js",
+    "test": "tsc -p tsconfig.test.json && node --test dist-test/tests/providers.test.js dist-test/tests/openaiRequestBuilder.test.js dist-test/tests/noPaywallGating.test.js dist-test/tests/solutionVerifier.test.js dist-test/tests/streaming.test.js dist-test/tests/customProvider.test.js dist-test/tests/followUp.test.js dist-test/tests/history.test.js dist-test/tests/questionModes.test.js dist-test/tests/voice.test.js dist-test/tests/benchmark.test.js dist-test/tests/sandbox.test.js dist-test/tests/stressTest.test.js",
     "test:e2e": "tsc -p tsconfig.test.json && node --test --test-timeout=180000 dist-test/e2e/app.e2e.js",
     "benchmark": "tsc -p tsconfig.test.json && node dist-test/benchmark/run.js",
     "quality-check": "tsc -p tsconfig.test.json && node dist-test/tests/quality-harness.js",

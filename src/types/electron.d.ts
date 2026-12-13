@@ -53,6 +53,20 @@ export interface ElectronAPI {
     | { success: true; data: { hints: string[]; talk_through: string[] } }
     | { success: false; error: string }
   >
+  stressTestSolution: (code: string) => Promise<
+    | {
+        success: true
+        data: {
+          status: "passed" | "failed" | "error" | "unsupported"
+          cases: number
+          counterexample?: { input: string; expected: string; actual: string }
+          fixedCode?: string
+          message?: string
+          sandboxed?: boolean
+        }
+      }
+    | { success: false; error: string }
+  >
   generateApproaches: (code: string) => Promise<
     | {
         success: true
