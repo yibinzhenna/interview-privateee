@@ -85,6 +85,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
   const [envApiKeys, setEnvApiKeys] =
     useState<Record<APIProvider, boolean>>(emptyEnvKeyStatus);
   const [verifySolutions, setVerifySolutions] = useState(true);
+  const [coachMode, setCoachMode] = useState(false);
   const [customBaseUrl, setCustomBaseUrl] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
   const [isTestingKey, setIsTestingKey] = useState(false);
@@ -126,6 +127,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
           setSolutionModel(config.solutionModel || defaults.solution);
           setDebuggingModel(config.debuggingModel || defaults.debugging);
           setVerifySolutions(config.verifySolutions !== false);
+          setCoachMode(config.coachMode === true);
           setCustomBaseUrl(config.customBaseUrl || "");
           setEnvApiKeys(config.envApiKeys || emptyEnvKeyStatus);
         })
@@ -234,6 +236,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
         solutionModel,
         debuggingModel,
         verifySolutions,
+        coachMode,
         ...(usesCustomEndpoint ? { customBaseUrl } : {}),
       });
 
@@ -587,6 +590,24 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
                 Runs the generated Python, JavaScript, or Ruby code on this
                 computer against the problem's examples and repairs it if one
                 fails. Uses one to three extra model calls.
+              </span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2 mt-4 cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={coachMode}
+              onChange={(e) => setCoachMode(e.target.checked)}
+            />
+            <span>
+              <span className="block text-sm font-medium text-white">
+                Coach mode
+              </span>
+              <span className="block text-xs text-white/60">
+                Hides the solution and shows hints one at a time, so you can
+                solve the problem yourself. You can reveal the solution at any
+                point. Uses one extra model call.
               </span>
             </span>
           </label>

@@ -189,6 +189,7 @@ const electronAPI = {
     language?: string
     opacity?: number
     verifySolutions?: boolean
+    coachMode?: boolean
     customBaseUrl?: string
   }) => ipcRenderer.invoke("update-config", config),
   onShowSettings: (callback: () => void) => {
@@ -198,6 +199,8 @@ const electronAPI = {
       ipcRenderer.removeListener("show-settings-dialog", subscription)
     }
   },
+  generateCoaching: (code: string) =>
+    ipcRenderer.invoke("generate-coaching", code),
   generateApproaches: (code: string) =>
     ipcRenderer.invoke("generate-approaches", code),
   askFollowUp: (payload: {

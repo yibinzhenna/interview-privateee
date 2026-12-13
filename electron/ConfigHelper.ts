@@ -34,6 +34,8 @@ export interface Config {
   language: string;
   opacity: number;
   verifySolutions: boolean;
+  /** Hide the solution behind hints until the user asks to see it. */
+  coachMode: boolean;
   /** Base URL for the "custom" provider, e.g. http://localhost:11434/v1 */
   customBaseUrl: string;
 }
@@ -49,6 +51,7 @@ export class ConfigHelper extends EventEmitter {
     language: "python",
     opacity: 1.0,
     verifySolutions: true,
+    coachMode: false,
     customBaseUrl: ""
   };
 

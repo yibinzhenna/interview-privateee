@@ -17,6 +17,12 @@ export interface FollowUpTurn {
   answer: string;
 }
 
+/** Progressive hints, weakest first, and a script for explaining the solution aloud. */
+export interface Coaching {
+  hints: string[];
+  talk_through: string[];
+}
+
 export const MAX_FOLLOW_UP_TURNS = 6;
 export const MAX_QUESTION_LENGTH = 2000;
 
@@ -64,6 +70,23 @@ Rules:
 - Each "code" value must be a complete, runnable ${language} solution.`;
 }
 
+export function buildCoachingPrompt(
+  problemInfo: ProblemInfo,
+  language: string,
+  code: string
+): string {
+  return `You are an expert coding interview coach. The candidate wants to solve this problem themselves. Using the reference solution below, write hints that lead them to it without giving it away, and a script for explaining it aloud to an interviewer.
+
+${problemBlock(problemInfo, language, code)}
+
+Return ONLY a JSON object, with no markdown and no text around it, in this shape:
+{"hints": ["...", "...", "...", "..."], "talk_through": ["...", "..."]}
+
+Rules:
+- "hints": 3 to 4 hints, each one sentence, each revealing more than the one before. The first only points at what to notice in the problem. The last names the data structure or technique and the key step. No hint contains code.
+- "talk_through": 4 to 6 short first-person sentences to say aloud, in order: restate the problem, ask about edge cases, describe the brute force and its cost, describe the better approach, state the complexity, name what to test.`;
+}
+
 export function buildFollowUpPrompt(
   problemInfo: ProblemInfo,
   language: string,
@@ -90,19 +113,37 @@ function stripFence(content: string): string {
   return fenced ? fenced[1] : content.trim();
 }
 
-/** Parses the model's approaches JSON; returns [] when nothing usable is found. */
-export function parseApproachesResponse(content: string): Approach[] {
+function parseJsonObject(content: string): Record<string, unknown> | null {
   const body = stripFence(content);
   const start = body.indexOf("{");
   const end = body.lastIndexOf("}");
-  if (start === -1 || end <= start) return [];
-  let parsed: unknown;
+  if (start === -1 || end <= start) return null;
   try {
-    parsed = JSON.parse(body.slice(start, end + 1));
+    const parsed: unknown = JSON.parse(body.slice(start, end + 1));
+    return typeof parsed === "object" && parsed !== null
+      ? (parsed as Record<string, unknown>)
+      : null;
   } catch {
-    return [];
+    return null;
   }
-  const list = (parsed as { approaches?: unknown })?.approaches;
+}
+
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => text(item).trim()).filter(Boolean);
+}
+
+/** Parses the model's coaching JSON; returns null when it has no hints. */
+export function parseCoachingResponse(content: string): Coaching | null {
+  const parsed = parseJsonObject(content);
+  const hints = stringList(parsed?.hints);
+  if (hints.length === 0) return null;
+  return { hints, talk_through: stringList(parsed?.talk_through) };
+}
+
+/** Parses the model's approaches JSON; returns [] when nothing usable is found. */
+export function parseApproachesResponse(content: string): Approach[] {
+  const list = parseJsonObject(content)?.approaches;
   if (!Array.isArray(list)) return [];
   const approaches: Approach[] = [];
   for (const item of list) {

@@ -4,6 +4,8 @@ import {
   MAX_FOLLOW_UP_TURNS,
   MAX_QUESTION_LENGTH,
   buildApproachesPrompt,
+  buildCoachingPrompt,
+  parseCoachingResponse,
   buildFollowUpPrompt,
   parseApproachesResponse,
   splitAnswer
@@ -94,4 +96,30 @@ test("splitAnswer separates prose from fenced code", () => {
     ]
   );
   assert.deepEqual(splitAnswer(""), []);
+});
+
+test("buildCoachingPrompt includes the problem, the reference solution, and the JSON shape", () => {
+  const prompt = buildCoachingPrompt(problem, "python", code);
+  assert.ok(prompt.includes(problem.problem_statement));
+  assert.ok(prompt.includes(code));
+  assert.ok(prompt.includes('"hints"'));
+  assert.ok(prompt.includes('"talk_through"'));
+});
+
+test("parseCoachingResponse reads hints and the talk-through, and rejects responses without hints", () => {
+  const fenced =
+    "```json\n" +
+    JSON.stringify({ hints: ["Look at pairs.", "  ", "Use a hash map."], talk_through: ["I would restate it."] }) +
+    "\n```";
+  assert.deepEqual(parseCoachingResponse(fenced), {
+    hints: ["Look at pairs.", "Use a hash map."],
+    talk_through: ["I would restate it."]
+  });
+  assert.deepEqual(parseCoachingResponse('Sure: {"hints": ["One hint."]}'), {
+    hints: ["One hint."],
+    talk_through: []
+  });
+  assert.equal(parseCoachingResponse('{"hints": [], "talk_through": ["x"]}'), null);
+  assert.equal(parseCoachingResponse('{"hints": "not a list"}'), null);
+  assert.equal(parseCoachingResponse("no json here"), null);
 });

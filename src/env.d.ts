@@ -33,6 +33,10 @@ interface ElectronAPI {
     callback: (data: { code: string }) => void
   ) => () => void
   onDebugStart: (callback: () => void) => () => void
+  generateCoaching: (code: string) => Promise<
+    | { success: true; data: { hints: string[]; talk_through: string[] } }
+    | { success: false; error: string }
+  >
   generateApproaches: (code: string) => Promise<
     | {
         success: true

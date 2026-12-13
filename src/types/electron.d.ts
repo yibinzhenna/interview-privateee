@@ -22,6 +22,10 @@ export interface ElectronAPI {
     callback: (data: { code: string }) => void
   ) => () => void
   onDebugStart: (callback: () => void) => () => void
+  generateCoaching: (code: string) => Promise<
+    | { success: true; data: { hints: string[]; talk_through: string[] } }
+    | { success: false; error: string }
+  >
   generateApproaches: (code: string) => Promise<
     | {
         success: true
@@ -77,6 +81,7 @@ export interface ElectronAPI {
     language?: string
     opacity?: number
     verifySolutions?: boolean
+    coachMode?: boolean
     customBaseUrl?: string
     apiKeySource?: "settings" | "env" | "none"
     envApiKeys?: Record<"openai" | "gemini" | "anthropic" | "deepseek" | "custom", boolean>
@@ -91,6 +96,7 @@ export interface ElectronAPI {
     language?: string
     opacity?: number
     verifySolutions?: boolean
+    coachMode?: boolean
     customBaseUrl?: string
   }) => Promise<unknown>
   checkApiKey: () => Promise<boolean>

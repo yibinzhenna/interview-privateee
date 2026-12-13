@@ -35,6 +35,8 @@ import {
 import type { FormattedSolution, ProblemInfo } from "./openaiRequestBuilder"
 import {
   buildApproachesPrompt,
+  buildCoachingPrompt,
+  parseCoachingResponse,
   buildFollowUpPrompt,
   parseApproachesResponse
 } from "./followUp"
@@ -1454,6 +1456,16 @@ If you include code examples, use proper markdown code blocks with language spec
         throw new Error("The model did not return approaches to compare. Try again.")
       }
       return approaches
+    })
+  }
+
+  public generateCoaching(code: string) {
+    return this.exploreSolution(code, async (problemInfo, language, signal) => {
+      const coaching = parseCoachingResponse(
+        await this.completeText(buildCoachingPrompt(problemInfo, language, code), signal)
+      )
+      if (!coaching) throw new Error("The model did not return any hints. Try again.")
+      return coaching
     })
   }
 

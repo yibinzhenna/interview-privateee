@@ -7,6 +7,7 @@ import ScreenshotQueue from "../components/Queue/ScreenshotQueue"
 
 import { ProblemStatementData } from "../types/solutions"
 import SolutionCommands from "../components/Solutions/SolutionCommands"
+import CoachPanel from "../components/Solutions/CoachPanel"
 import SolutionExplorer from "../components/Solutions/SolutionExplorer"
 import Debug from "./Debug"
 import { useToast } from "../contexts/toast"
@@ -227,6 +228,9 @@ const Solutions: React.FC<SolutionsProps> = ({
     useState<ProblemStatementData | null>(null)
   const [solutionData, setSolutionData] = useState<string | null>(null)
   const [streamingCode, setStreamingCode] = useState<string | null>(null)
+  const [coachMode, setCoachMode] = useState(false)
+  const [revealedSolution, setRevealedSolution] = useState<string | null>(null)
+  const solutionHidden = coachMode && revealedSolution !== solutionData
   const [verificationData, setVerificationData] =
     useState<SolutionVerification | null>(null)
   const [thoughtsData, setThoughtsData] = useState<string[] | null>(null)
@@ -274,6 +278,17 @@ const Solutions: React.FC<SolutionsProps> = ({
 
     fetchScreenshots()
   }, [solutionData])
+
+  const refreshCoachMode = () => {
+    window.electronAPI
+      .getConfig()
+      .then((config: { coachMode?: boolean }) =>
+        setCoachMode(config.coachMode === true)
+      )
+      .catch(() => undefined)
+  }
+
+  useEffect(refreshCoachMode, [])
 
   const { showToast } = useToast()
 
@@ -340,6 +355,7 @@ const Solutions: React.FC<SolutionsProps> = ({
       }),
       window.electronAPI.onSolutionStart(() => {
         // Every time processing starts, reset relevant states
+        refreshCoachMode()
         setSolutionData(null)
         setStreamingCode(null)
         setThoughtsData(null)
@@ -563,7 +579,7 @@ const Solutions: React.FC<SolutionsProps> = ({
                       content={problemStatementData?.problem_statement}
                       isLoading={!problemStatementData}
                     />
-                    {streamingCode ? (
+                    {streamingCode && !coachMode ? (
                       <SolutionSection
                         title="Solution (writing...)"
                         content={streamingCode}
@@ -582,7 +598,20 @@ const Solutions: React.FC<SolutionsProps> = ({
                   </>
                 )}
 
-                {solutionData && (
+                {solutionData && solutionHidden && (
+                  <>
+                    <CoachPanel key={solutionData} code={solutionData} autoLoad />
+                    <button
+                      type="button"
+                      onClick={() => setRevealedSolution(solutionData)}
+                      className="text-xs text-white bg-white/10 hover:bg-white/20 rounded px-2 py-1 transition"
+                    >
+                      Reveal solution
+                    </button>
+                  </>
+                )}
+
+                {solutionData && !solutionHidden && (
                   <>
                     <ContentSection
                       title={`My Thoughts (${COMMAND_KEY} + Arrow keys to scroll)`}
@@ -620,6 +649,10 @@ const Solutions: React.FC<SolutionsProps> = ({
                       spaceComplexity={spaceComplexityData}
                       isLoading={!timeComplexityData || !spaceComplexityData}
                     />
+
+                    {!coachMode && (
+                      <CoachPanel key={`coach-${solutionData}`} code={solutionData} />
+                    )}
 
                     <SolutionExplorer
                       key={solutionData}
