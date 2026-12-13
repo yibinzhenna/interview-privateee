@@ -253,12 +253,9 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
       });
 
       if (result) {
-        showToast("Success", "Settings saved successfully", "success");
         handleOpenChange(false);
-
-        setTimeout(() => {
-          window.location.reload();
-        }, 1500);
+        // Reload at once: a solve started before a delayed reload would lose its answer.
+        window.location.reload();
       }
     } catch (error) {
       console.error("Failed to save settings:", error);
