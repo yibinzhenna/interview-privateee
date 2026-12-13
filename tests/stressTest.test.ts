@@ -111,6 +111,39 @@ test("a bug the examples miss is found, and a fix is kept only if it passes", as
   assert.equal(stillWrong.fixedCode, undefined);
 });
 
+test("a fix whose run stops before the failing input is not shown as corrected", async () => {
+  const outputs = [
+    "",
+    'STRESS FAIL {"input": "[-1]", "expected": "-1", "actual": "0"}\nSTRESS DONE 40\n',
+    "STRESS DONE 12\n"
+  ];
+  const result = await stressTest({
+    problemInfo,
+    language: "python",
+    code: BUGGY,
+    complete: async () => fence(CORRECT),
+    run: async () => ({ stdout: outputs.shift() ?? "", stderr: "", timedOut: false, exitCode: 0 })
+  });
+  assert.equal(result.status, "failed");
+  assert.equal(result.fixedCode, undefined);
+});
+
+test("no model call is made when the language has no runtime here", async () => {
+  let calls = 0;
+  const result = await stressTest({
+    problemInfo,
+    language: "python",
+    code: CORRECT,
+    complete: async () => {
+      calls++;
+      return "";
+    },
+    run: async () => null
+  });
+  assert.equal(result.status, "unsupported");
+  assert.equal(calls, 0);
+});
+
 test("a run that never reports a count is an error, not a pass", async () => {
   const run = async () => ({ stdout: "", stderr: "NameError: x", timedOut: false, exitCode: 1 });
   const result = await stressTest({

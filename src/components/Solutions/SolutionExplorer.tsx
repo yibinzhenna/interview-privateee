@@ -1,6 +1,6 @@
 // SolutionExplorer.tsx
 // Compare approaches and ask follow-up questions about the finished solution.
-import React, { useState } from "react"
+import React, { useEffect, useState } from "react"
 import { SyntaxHighlighter, dracula } from "../shared/CodeHighlighter"
 import { splitAnswer } from "../../../electron/followUp"
 import type { Approach, FollowUpTurn } from "../../../electron/followUp"
@@ -66,6 +66,14 @@ const SolutionExplorer = ({
     }
   }
 
+  const [unsandboxed, setUnsandboxed] = useState(false)
+  useEffect(() => {
+    window.electronAPI
+      .getSandbox()
+      .then((kind) => setUnsandboxed(kind === "none"))
+      .catch(() => undefined)
+  }, [])
+
   const runStressTest = async () => {
     setStressLoading(true)
     setStressError(null)
@@ -129,6 +137,8 @@ const SolutionExplorer = ({
           <p className="text-xs text-white/60">
             Compares this solution with a brute-force version on random small
             inputs, to catch bugs the examples miss. Uses one or two model calls.
+            {unsandboxed &&
+              " The test is model-written code and runs on this computer without a sandbox."}
           </p>
         )}
         {stressError && (

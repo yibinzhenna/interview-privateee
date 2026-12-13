@@ -55,6 +55,7 @@ Output rules:
 - At the very end, always print exactly one line "STRESS DONE <n>", where <n> is the number of inputs compared.
 - If the problem has several valid answers, compare what makes an answer valid rather than the exact value.
 - Use only the standard library. Do not read files, use the network, or read stdin.
+- If the solution is a standalone program that reads its input from stdin, replace stdin with each generated input and capture stdout before invoking the program's entry point.
 - Return only the appended code in one fenced code block.`;
 }
 
@@ -136,6 +137,16 @@ export async function stressTest(options: StressOptions): Promise<StressResult> 
     };
   }
 
+  const missing: StressResult = {
+    status: "unsupported",
+    cases: 0,
+    message: `No ${language} runtime was found on this machine.`
+  };
+  // Find out that nothing can run before paying for a model call.
+  if (!(await run(language, "", { timeoutMs: options.timeoutMs ?? 20000, signal }))) {
+    return missing;
+  }
+
   const harness = extractCodeBlock(await complete(buildStressPrompt(problemInfo, language, code)));
   const attempt = async (candidate: string): Promise<StressResult> => {
     if (signal?.aborted) throw new Error("Processing was canceled by the user.");
@@ -143,13 +154,7 @@ export async function stressTest(options: StressOptions): Promise<StressResult> 
       timeoutMs: options.timeoutMs ?? 20000,
       signal
     });
-    if (!output) {
-      return {
-        status: "unsupported",
-        cases: 0,
-        message: `No ${language} runtime was found on this machine.`
-      };
-    }
+    if (!output) return missing;
     const sandboxed = Boolean(output.sandboxed);
     const { cases, counterexample } = parseStressOutput(output.stdout);
     if (counterexample) {
@@ -177,5 +182,7 @@ export async function stressTest(options: StressOptions): Promise<StressResult> 
   );
   if (!fixed || fixed === code) return first;
   const second = await attempt(fixed);
-  return second.status === "passed" ? { ...first, fixedCode: fixed } : first;
+  // A fix only counts if its run got as far as the input that failed.
+  const reachedFailure = second.cases >= STRESS_CASES || second.cases > first.cases;
+  return second.status === "passed" && reachedFailure ? { ...first, fixedCode: fixed } : first;
 }
