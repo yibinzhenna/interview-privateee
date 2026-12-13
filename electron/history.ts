@@ -150,6 +150,10 @@ export function upsertEntry(
     ? existing
     : {
         ...existing,
+        // The example input and output are a pair: a new half replaces both saved halves.
+        ...(entry.example_input || entry.example_output
+          ? { example_input: undefined, example_output: undefined }
+          : {}),
         ...details(entry),
         language: entry.language,
         code: entry.code,
