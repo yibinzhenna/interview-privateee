@@ -76,6 +76,18 @@ function text(value: unknown): string | undefined {
   return result || undefined;
 }
 
+const DETAIL_KEYS = ["constraints", "example_input", "example_output"] as const;
+
+/** The constraints and examples that were extracted, as text. Missing ones are left out. */
+function details(problemInfo: ProblemInfo): Partial<Pick<HistoryEntry, (typeof DETAIL_KEYS)[number]>> {
+  const result: Partial<Pick<HistoryEntry, (typeof DETAIL_KEYS)[number]>> = {};
+  for (const key of DETAIL_KEYS) {
+    const value = text(problemInfo[key]);
+    if (value) result[key] = value;
+  }
+  return result;
+}
+
 function normalize(statement: string): string {
   return statement.toLowerCase().replace(/\s+/g, " ").trim();
 }
@@ -109,9 +121,7 @@ export function createEntry(
     id: problemId(statement),
     title: titleFor(statement),
     problem_statement: statement,
-    constraints: text(problemInfo.constraints),
-    example_input: text(problemInfo.example_input),
-    example_output: text(problemInfo.example_output),
+    ...details(problemInfo),
     language,
     code,
     topics: detectTopics(statement, code),
@@ -138,7 +148,16 @@ export function upsertEntry(
     ? entry
     : failedExamples
     ? existing
-    : { ...existing, language: entry.language, code: entry.code, topics: entry.topics };
+    : {
+        ...entry,
+        createdAt: existing.createdAt,
+        reviewCount: existing.reviewCount,
+        struggles: existing.struggles,
+        intervalDays: existing.intervalDays,
+        ease: existing.ease,
+        dueAt: existing.dueAt,
+        ...(existing.lastGrade ? { lastGrade: existing.lastGrade } : {})
+      };
   return [merged, ...entries.filter((item) => item.id !== entry.id)].slice(0, MAX_HISTORY_ENTRIES);
 }
 
@@ -202,6 +221,7 @@ function isEntry(value: unknown): value is HistoryEntry {
     ["id", "title", "problem_statement", "language", "code"].every(
       (key) => typeof entry[key] === "string"
     ) &&
+    DETAIL_KEYS.every((key) => entry[key] === undefined || typeof entry[key] === "string") &&
     ["createdAt", "reviewCount", "struggles", "intervalDays", "ease", "dueAt"].every((key) =>
       Number.isFinite(entry[key])
     ) &&

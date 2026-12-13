@@ -41,8 +41,9 @@ test("createEntry builds a titled, tagged entry due the next day and rejects emp
   );
   assert.equal(detailed?.constraints, "n <= 10^4");
   assert.equal(detailed?.example_input, "[[2,7],9]");
-  assert.equal(detailed?.example_output, undefined);
-  assert.deepEqual(parseHistory(JSON.stringify([detailed])), [JSON.parse(JSON.stringify(detailed))]);
+  assert.equal(detailed && "example_output" in detailed, false);
+  assert.deepEqual(parseHistory(JSON.stringify([detailed])), [detailed]);
+  assert.deepEqual(parseHistory(JSON.stringify([{ ...detailed, constraints: 5 }])), []);
   assert.equal(createEntry({ problem_statement: "  " }, "python", "x", now), null);
   assert.equal(createEntry(twoSum, "python", "  ", now), null);
 });
