@@ -36,6 +36,7 @@ const QuestionBox = () => {
   const recorderRef = useRef<MediaRecorder | null>(null)
   const timeoutRef = useRef<number | null>(null)
   const mountedRef = useRef(true)
+  const startingRef = useRef(false)
 
   const setQuestion = (value: string) => {
     draft = value
@@ -78,6 +79,9 @@ const QuestionBox = () => {
   }
 
   const startRecording = async () => {
+    // The permission prompt can stay open; a second click must not open a second stream.
+    if (startingRef.current || recorderRef.current) return
+    startingRef.current = true
     setError(null)
     let stream: MediaStream
     try {
@@ -85,6 +89,8 @@ const QuestionBox = () => {
     } catch {
       setError("Could not use the microphone. Allow microphone access for this app and try again.")
       return
+    } finally {
+      startingRef.current = false
     }
     const release = () => stream.getTracks().forEach((track) => track.stop())
     if (!mountedRef.current) {
