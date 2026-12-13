@@ -2,7 +2,7 @@
 // Shared provider and model configuration (zero Electron/Node runtime dependencies
 // so both main process, renderer UI, unit tests, and scripts can import it).
 
-export type APIProvider = "openai" | "gemini" | "anthropic" | "deepseek";
+export type APIProvider = "openai" | "gemini" | "anthropic" | "deepseek" | "custom";
 
 export type ModelStage = "extraction" | "solution" | "debugging";
 
@@ -23,6 +23,10 @@ export interface ProviderConfig {
   subtitle: string;
   clientType: ProviderClientType;
   baseURL?: string;
+  /** The user sets the base URL and types model ids (Ollama, LM Studio, ...). */
+  userDefinedEndpoint?: boolean;
+  /** Local servers usually need no key. */
+  keyOptional?: boolean;
   envVar: string;
   keyPrefix?: string;
   keyPlaceholder: string;
@@ -41,8 +45,13 @@ export const SUPPORTED_PROVIDERS: readonly APIProvider[] = [
   "openai",
   "gemini",
   "anthropic",
-  "deepseek"
+  "deepseek",
+  "custom"
 ] as const;
+
+export const DEFAULT_CUSTOM_BASE_URL = "http://localhost:11434/v1";
+/** Sent when a key-optional provider has no key; the OpenAI SDK rejects an empty one. */
+export const PLACEHOLDER_API_KEY = "not-needed";
 
 export const PROVIDER_CONFIGS: Record<APIProvider, ProviderConfig> = {
   openai: {
@@ -170,6 +179,25 @@ export const PROVIDER_CONFIGS: Record<APIProvider, ProviderConfig> = {
         supportsVision: false
       }
     ]
+  },
+  custom: {
+    id: "custom",
+    displayName: "Local / Custom",
+    subtitle: "Ollama, LM Studio, any OpenAI-compatible URL",
+    clientType: "openai-compatible",
+    baseURL: DEFAULT_CUSTOM_BASE_URL,
+    userDefinedEndpoint: true,
+    keyOptional: true,
+    envVar: "CUSTOM_LLM_API_KEY",
+    keyPlaceholder: "Optional (leave blank for Ollama / LM Studio)",
+    signupUrl: "https://ollama.com/download",
+    apiKeysUrl: "https://ollama.com/search?c=vision",
+    defaultModels: {
+      extraction: "llama3.2-vision",
+      solution: "llama3.2-vision",
+      debugging: "llama3.2-vision"
+    },
+    models: []
   }
 };
 
@@ -208,6 +236,9 @@ export function sanitizeModelForStage(
   provider: APIProvider,
   stage: ModelStage
 ): string {
+  if (PROVIDER_CONFIGS[provider].userDefinedEndpoint) {
+    return model?.trim() || PROVIDER_CONFIGS[provider].defaultModels[stage];
+  }
   const allowedModels = getModelsForStage(provider, stage);
   if (model && allowedModels.some((m) => m.id === model)) {
     return model;
@@ -233,7 +264,56 @@ export function resolveApiKey(
     return { apiKey: trimmedEnv, source: "env" };
   }
 
+  if (PROVIDER_CONFIGS[provider].keyOptional) {
+    return { apiKey: PLACEHOLDER_API_KEY, source: "none" };
+  }
+
   return { apiKey: "", source: "none" };
+}
+
+/** Returns the trimmed URL, or "" when it is not an http(s) URL. */
+export function normalizeBaseUrl(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim().replace(/\/+$/, "");
+  try {
+    const url = new URL(trimmed);
+    const isHttp = url.protocol === "http:" || url.protocol === "https:";
+    // The SDK appends routes to the URL, so a query or fragment would swallow them.
+    return isHttp && !url.search && !url.hash ? trimmed : "";
+  } catch {
+    return "";
+  }
+}
+
+/** True for an http:// URL whose host is not this computer, where traffic is unencrypted. */
+export function isUnencryptedRemoteUrl(value: unknown): boolean {
+  const normalized = normalizeBaseUrl(value);
+  if (!normalized) return false;
+  const url = new URL(normalized);
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const isLoopback =
+    host === "localhost" || host === "::1" || /^127(\.\d{1,3}){3}$/.test(host);
+  return url.protocol === "http:" && !isLoopback;
+}
+
+/** True when the body of GET /models looks like an OpenAI-compatible model list. */
+export function isModelListResponse(body: unknown): boolean {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    Array.isArray((body as { data?: unknown }).data)
+  );
+}
+
+export function resolveBaseUrl(
+  provider: APIProvider,
+  customBaseUrl?: string
+): string | undefined {
+  const cfg = PROVIDER_CONFIGS[provider];
+  if (cfg.userDefinedEndpoint) {
+    return normalizeBaseUrl(customBaseUrl) || cfg.baseURL;
+  }
+  return cfg.baseURL;
 }
 
 export function isValidApiKeyFormatForProvider(
@@ -253,6 +333,9 @@ export function isValidApiKeyFormatForProvider(
   }
   if (provider === "gemini") {
     return trimmed.length >= 10;
+  }
+  if (provider === "custom") {
+    return true;
   }
   return false;
 }

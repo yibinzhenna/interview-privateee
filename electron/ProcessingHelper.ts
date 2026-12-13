@@ -1,10 +1,17 @@
 // ProcessingHelper.ts
+import {
+  buildGeminiTranscriptionBody,
+  getTranscriptionRoute,
+  normalizeQuestion,
+  problemInfoFromQuestion,
+  validateAudio
+} from "./voice"
 import fs from "node:fs"
 import { ScreenshotHelper } from "./ScreenshotHelper"
 import { IProcessingHelperDeps } from "./main"
 import * as axios from "axios"
 import { BrowserWindow } from "electron"
-import { OpenAI } from "openai"
+import { OpenAI, toFile } from "openai"
 import { configHelper } from "./ConfigHelper"
 import Anthropic from "@anthropic-ai/sdk"
 import {
@@ -25,6 +32,33 @@ import {
   parseSinglePassResponse,
   parseSolutionResponse
 } from "./openaiRequestBuilder"
+import { verifyAndRepair } from "./solutionVerifier"
+import {
+  createSseParser,
+  createThrottledEmitter,
+  extractStreamingCode,
+  geminiTextFromPayload
+} from "./streaming"
+import type { FormattedSolution, ProblemInfo } from "./openaiRequestBuilder"
+import {
+  buildApproachesPrompt,
+  buildCoachingPrompt,
+  parseCoachingResponse,
+  buildFollowUpPrompt,
+  parseApproachesResponse
+} from "./followUp"
+import type { FollowUpTurn } from "./followUp"
+import { historyStore } from "./HistoryStore"
+import {
+  MODE_SYSTEM_PROMPT,
+  QUESTION_MODES,
+  answerLanguage,
+  buildExtractionInstruction,
+  buildModeSolutionPrompt,
+  parseModeSolutionResponse,
+  sanitizeQuestionType
+} from "./questionModes"
+import { isGrade } from "./history"
 
 // Interface for Gemini API requests
 interface GeminiMessage {
@@ -63,6 +97,8 @@ interface AnthropicMessage {
 export class ProcessingHelper {
   private deps: IProcessingHelperDeps
   private screenshotHelper: ScreenshotHelper
+  private exploreAbortControllers = new Set<AbortController>()
+  private solutionLanguage: string | null = null
   private openaiClient: OpenAI | null = null
   private geminiApiKey: string | null = null
   private anthropicClient: Anthropic | null = null
@@ -96,8 +132,16 @@ export class ProcessingHelper {
 
       if (isOpenAICompatibleProvider(config.apiProvider)) {
         if (apiKey) {
+          const baseURL = configHelper.getBaseUrl(config.apiProvider);
           this.openaiClient = new OpenAI(
-            createOpenAIClientOptions(config.apiProvider, apiKey)
+            createOpenAIClientOptions(
+              config.apiProvider,
+              apiKey,
+              // Local models can take minutes on CPU; streaming keeps the UI alive.
+              providerConfig.userDefinedEndpoint
+                ? { baseURL, timeout: 300000 }
+                : {}
+            )
           );
           this.geminiApiKey = null;
           this.anthropicClient = null;
@@ -247,6 +291,9 @@ export class ProcessingHelper {
     console.log("Processing screenshots in view:", view)
 
     if (view === "queue") {
+      // A solve is already running; starting another would swap the problem under it.
+      if (this.currentProcessingAbortController) return
+
       mainWindow.webContents.send(this.deps.PROCESSING_EVENTS.INITIAL_START)
       const screenshotQueue = this.screenshotHelper.getScreenshotQueue()
       console.log("Processing main queue screenshots:", screenshotQueue)
@@ -322,6 +369,7 @@ export class ProcessingHelper {
           this.deps.PROCESSING_EVENTS.SOLUTION_SUCCESS,
           result.data
         )
+        this.saveToHistory(result.data)
         this.deps.setView("solutions")
       } catch (error: any) {
         mainWindow.webContents.send(
@@ -454,7 +502,10 @@ export class ProcessingHelper {
   ) {
     try {
       const config = configHelper.loadConfig();
-      const language = await this.getLanguage();
+      const questionType = sanitizeQuestionType(config.questionType);
+      const extractionInstruction = buildExtractionInstruction(questionType);
+      const language = answerLanguage(questionType, await this.getLanguage());
+      this.solutionLanguage = language;
       const mainWindow = this.deps.getMainWindow();
       
       // Step 1: Extract problem info using AI Vision API (OpenAI or Gemini)
@@ -485,6 +536,7 @@ export class ProcessingHelper {
 
         // Fast single-pass extract+solve when extraction & solution share the same vision model
         if (
+          questionType === "coding" &&
           canUseSinglePassSolve(
             config.apiProvider,
             config.extractionModel,
@@ -497,12 +549,23 @@ export class ProcessingHelper {
             language,
             imageDataList
           });
-          const singlePassResponse =
-            await this.openaiClient.chat.completions.create(singlePassRequest, {
-              signal
-            });
-          const singlePassContent =
-            singlePassResponse.choices[0]?.message?.content || "";
+          const singlePassStream =
+            await this.openaiClient.chat.completions.create(
+              { ...singlePassRequest, stream: true },
+              { signal }
+            );
+          const singlePassStreamer = this.createSolutionStreamer();
+          for await (const chunk of singlePassStream) {
+            if (signal.aborted) {
+              return { success: false, error: "Processing was canceled by the user." };
+            }
+            const delta = chunk.choices[0]?.delta?.content;
+            if (delta) singlePassStreamer.add(delta);
+          }
+          if (signal.aborted) {
+            return { success: false, error: "Processing was canceled by the user." };
+          }
+          const singlePassContent = singlePassStreamer.done();
           const parsedSinglePass = parseSinglePassResponse(singlePassContent);
           if (parsedSinglePass) {
             this.deps.setProblemInfo(parsedSinglePass.problemInfo);
@@ -516,7 +579,16 @@ export class ProcessingHelper {
                 progress: 100
               });
             }
-            return { success: true, data: parsedSinglePass.solution };
+            const verifiedSinglePass = await this.verifySolution(
+              parsedSinglePass.solution,
+              parsedSinglePass.problemInfo,
+              language,
+              signal
+            );
+            if (signal.aborted) {
+              return { success: false, error: "Processing was canceled by the user." };
+            }
+            return { success: true, data: verifiedSinglePass };
           }
         }
 
@@ -524,7 +596,8 @@ export class ProcessingHelper {
           provider: config.apiProvider,
           model: config.extractionModel,
           language,
-          imageDataList
+          imageDataList,
+          instruction: extractionInstruction ?? undefined
         });
 
         // Send to OpenAI-compatible Vision API (OpenAI or DeepSeek Flash)
@@ -565,7 +638,7 @@ export class ProcessingHelper {
               role: "user",
               parts: [
                 {
-                  text: `You are a coding challenge interpreter. Analyze the screenshots of the coding problem and extract all relevant information. Return the information in JSON format with these fields: problem_statement, constraints, example_input, example_output. Just return the structured JSON without any other text. Preferred coding language we gonna use for this problem is ${language}.`
+                  text: extractionInstruction ?? `You are a coding challenge interpreter. Analyze the screenshots of the coding problem and extract all relevant information. Return the information in JSON format with these fields: problem_statement, constraints, example_input, example_output. Just return the structured JSON without any other text. Preferred coding language we gonna use for this problem is ${language}.`
                 },
                 ...imageDataList.map(data => ({
                   inlineData: {
@@ -623,7 +696,7 @@ export class ProcessingHelper {
               content: [
                 {
                   type: "text" as const,
-                  text: `Extract the coding problem details from these screenshots. Return in JSON format with these fields: problem_statement, constraints, example_input, example_output. Preferred coding language is ${language}.`
+                  text: extractionInstruction ?? `Extract the coding problem details from these screenshots. Return in JSON format with these fields: problem_statement, constraints, example_input, example_output. Preferred coding language is ${language}.`
                 },
                 ...imageDataList.map(data => ({
                   type: "image" as const,
@@ -741,11 +814,214 @@ export class ProcessingHelper {
     }
   }
 
+  /** Sends the code written so far to the renderer while the model is still responding. */
+  private createSolutionStreamer() {
+    const mainWindow = this.deps.getMainWindow();
+    let text = "";
+    let lastCode = "";
+    const emitter = createThrottledEmitter<string>((code) => {
+      if (code && code !== lastCode) {
+        lastCode = code;
+        mainWindow?.webContents.send("solution-stream", { code });
+      }
+    }, 80);
+    return {
+      add: (delta: string) => {
+        text += delta;
+        emitter.push(extractStreamingCode(text));
+      },
+      done: () => {
+        emitter.flush();
+        return text;
+      }
+    };
+  }
+
+  private formatRequestError(error: unknown): string {
+    const config = configHelper.loadConfig()
+    return isOpenAICompatibleProvider(config.apiProvider)
+      ? formatOpenAICompatibleError(error, config.apiProvider)
+      : error instanceof Error
+      ? error.message
+      : "The model request failed."
+  }
+
+  /** Turns a WAV recording of a spoken question into text for the user to check. */
+  public async transcribeAudio(
+    audio: unknown
+  ): Promise<{ success: true; data: string } | { success: false; error: string }> {
+    const bytes = ArrayBuffer.isView(audio)
+      ? Buffer.from(audio.buffer, audio.byteOffset, audio.byteLength)
+      : Buffer.alloc(0)
+    const invalid = validateAudio(bytes.byteLength)
+    if (invalid) return { success: false, error: invalid }
+
+    const config = configHelper.loadConfig()
+    const route = getTranscriptionRoute(config.apiProvider)
+    if (route.kind === "unsupported") return { success: false, error: route.reason }
+
+    this.initializeAIClient()
+    const controller = new AbortController()
+    this.exploreAbortControllers.add(controller)
+    try {
+      let text = ""
+      if (route.kind === "openai") {
+        if (!this.openaiClient) throw new Error(getMissingKeyError(config.apiProvider))
+        const transcription = await this.openaiClient.audio.transcriptions.create(
+          {
+            file: await toFile(bytes, "question.wav", { type: "audio/wav" }),
+            model: route.model
+          },
+          { signal: controller.signal }
+        )
+        text = transcription.text
+      } else {
+        if (!this.geminiApiKey) throw new Error("Gemini API key not configured.")
+        const response = await axios.default.post(
+          `https://generativelanguage.googleapis.com/v1beta/models/${config.extractionModel || "gemini-2.0-flash"}:generateContent?key=${this.geminiApiKey}`,
+          buildGeminiTranscriptionBody(bytes.toString("base64")),
+          { signal: controller.signal }
+        )
+        text = (response.data as GeminiResponse).candidates?.[0]?.content?.parts?.[0]?.text || ""
+      }
+      const question = normalizeQuestion(text)
+      return question
+        ? { success: true, data: question }
+        : { success: false, error: "No speech was recognized. Try again, closer to the microphone." }
+    } catch (error) {
+      if (controller.signal.aborted) return { success: false, error: "Canceled." }
+      console.error("Transcription failed:", error)
+      return { success: false, error: this.formatRequestError(error) }
+    } finally {
+      this.exploreAbortControllers.delete(controller)
+    }
+  }
+
+  /** Solves a typed or dictated question, skipping the screenshot extraction step. */
+  public async solveQuestion(
+    question: unknown
+  ): Promise<{ success: boolean; error?: string }> {
+    const mainWindow = this.deps.getMainWindow()
+    if (!mainWindow) return { success: false, error: "The app is still starting. Try again." }
+    const problemInfo = problemInfoFromQuestion(normalizeQuestion(question))
+    if (!problemInfo.problem_statement) {
+      return { success: false, error: "Type or record a question first." }
+    }
+    if (this.deps.getView() !== "queue" || this.currentProcessingAbortController) {
+      return { success: false, error: "Finish or reset the current problem first." }
+    }
+
+    const config = configHelper.loadConfig()
+    this.initializeAIClient()
+    const ready = isOpenAICompatibleProvider(config.apiProvider)
+      ? this.openaiClient
+      : config.apiProvider === "gemini"
+      ? this.geminiApiKey
+      : this.anthropicClient
+    if (!ready) {
+      mainWindow.webContents.send(this.deps.PROCESSING_EVENTS.API_KEY_INVALID)
+      return { success: false, error: getMissingKeyError(config.apiProvider) }
+    }
+
+    mainWindow.webContents.send(this.deps.PROCESSING_EVENTS.INITIAL_START)
+    const controller = new AbortController()
+    this.currentProcessingAbortController = controller
+    try {
+      this.deps.setProblemInfo(problemInfo)
+      mainWindow.webContents.send(this.deps.PROCESSING_EVENTS.PROBLEM_EXTRACTED, problemInfo)
+      const result = await this.generateSolutionsHelper(controller.signal)
+      if (!result.success) {
+        const error = result.error || "Failed to generate a solution."
+        mainWindow.webContents.send(this.deps.PROCESSING_EVENTS.INITIAL_SOLUTION_ERROR, error)
+        this.deps.setView("queue")
+        return { success: false, error }
+      }
+      this.screenshotHelper.clearExtraScreenshotQueue()
+      mainWindow.webContents.send(this.deps.PROCESSING_EVENTS.SOLUTION_SUCCESS, result.data)
+      this.saveToHistory(result.data)
+      this.deps.setView("solutions")
+      return { success: true }
+    } finally {
+      if (this.currentProcessingAbortController === controller) {
+        this.currentProcessingAbortController = null
+      }
+    }
+  }
+
+  private async completeText(prompt: string, signal: AbortSignal): Promise<string> {
+    const config = configHelper.loadConfig();
+    if (isOpenAICompatibleProvider(config.apiProvider)) {
+      if (!this.openaiClient) throw new Error(getMissingKeyError(config.apiProvider));
+      const request = buildSolutionRequest({
+        provider: config.apiProvider,
+        model: config.solutionModel,
+        problemInfo: { problem_statement: "" },
+        language: ""
+      });
+      const response = await this.openaiClient.chat.completions.create(
+        { ...request, messages: [{ role: "user", content: prompt }] },
+        { signal }
+      );
+      return response.choices[0]?.message?.content || "";
+    }
+    if (config.apiProvider === "gemini") {
+      if (!this.geminiApiKey) throw new Error("Gemini API key not configured.");
+      const response = await axios.default.post(
+        `https://generativelanguage.googleapis.com/v1beta/models/${config.solutionModel || "gemini-2.0-flash"}:generateContent?key=${this.geminiApiKey}`,
+        {
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 4000 }
+        },
+        { signal }
+      );
+      return (response.data as GeminiResponse).candidates?.[0]?.content.parts[0].text || "";
+    }
+    if (!this.anthropicClient) throw new Error("Anthropic API key not configured.");
+    const response = await this.anthropicClient.messages.create(
+      {
+        model: config.solutionModel || "claude-3-7-sonnet-20250219",
+        max_tokens: 4000,
+        temperature: 0.2,
+        messages: [{ role: "user", content: prompt }]
+      },
+      { signal }
+    );
+    return (response.content[0] as { type: "text"; text: string }).text;
+  }
+
+  private async verifySolution<T extends FormattedSolution>(
+    solution: T,
+    problemInfo: ProblemInfo,
+    language: string,
+    signal: AbortSignal
+  ) {
+    if (!configHelper.loadConfig().verifySolutions) return solution;
+    const mainWindow = this.deps.getMainWindow();
+    try {
+      const result = await verifyAndRepair({
+        problemInfo,
+        language,
+        solution,
+        signal,
+        complete: (prompt) => this.completeText(prompt, signal),
+        onStatus: (message) =>
+          mainWindow?.webContents.send("processing-status", { message, progress: 90 })
+      });
+      return { ...solution, ...result.solution, verification: result.verification };
+    } catch (error) {
+      if (signal.aborted) throw error;
+      console.error("Solution verification failed:", error);
+      return solution;
+    }
+  }
+
   private async generateSolutionsHelper(signal: AbortSignal) {
     try {
       const problemInfo = this.deps.getProblemInfo();
-      const language = await this.getLanguage();
       const config = configHelper.loadConfig();
+      const questionType = sanitizeQuestionType(config.questionType);
+      const language = answerLanguage(questionType, await this.getLanguage());
+      this.solutionLanguage = language;
       const mainWindow = this.deps.getMainWindow();
 
       if (!problemInfo) {
@@ -761,7 +1037,11 @@ export class ProcessingHelper {
       }
 
       // Create prompt for solution generation
-      const promptText = buildSolutionPrompt(problemInfo, language);
+      const modePrompt = buildModeSolutionPrompt(questionType, problemInfo);
+      const promptText = modePrompt ?? buildSolutionPrompt(problemInfo, language);
+      const systemText = modePrompt
+        ? MODE_SYSTEM_PROMPT
+        : "You are an expert coding interview assistant. Provide a clear, optimal solution with detailed explanations for this problem:";
 
       let responseContent = "";
       
@@ -778,7 +1058,8 @@ export class ProcessingHelper {
           provider: config.apiProvider,
           model: config.solutionModel,
           problemInfo,
-          language
+          language,
+          prompt: modePrompt ? { system: MODE_SYSTEM_PROMPT, user: modePrompt } : undefined
         });
 
         // Stream tokens to reduce time-to-first-token and emit incremental status
@@ -788,6 +1069,7 @@ export class ProcessingHelper {
         );
         let lastProgressEmit = 0;
         let receivedChars = 0;
+        const streamer = this.createSolutionStreamer();
         for await (const chunk of stream) {
           if (signal.aborted) {
             return {
@@ -798,6 +1080,7 @@ export class ProcessingHelper {
           const delta = chunk.choices[0]?.delta?.content;
           if (delta) {
             responseContent += delta;
+            streamer.add(delta);
             receivedChars += delta.length;
             const now = Date.now();
             if (mainWindow && now - lastProgressEmit >= 300) {
@@ -816,6 +1099,7 @@ export class ProcessingHelper {
             error: "Processing was canceled by the user."
           };
         }
+        streamer.done();
       } else if (config.apiProvider === "gemini")  {
         // Gemini processing
         if (!this.geminiApiKey) {
@@ -832,7 +1116,7 @@ export class ProcessingHelper {
               role: "user",
               parts: [
                 {
-                  text: `You are an expert coding interview assistant. Provide a clear, optimal solution with detailed explanations for this problem:\n\n${promptText}`
+                  text: `${systemText}\n\n${promptText}`
                 }
               ]
             }
@@ -840,7 +1124,7 @@ export class ProcessingHelper {
 
           // Make API request to Gemini
           const response = await axios.default.post(
-            `https://generativelanguage.googleapis.com/v1beta/models/${config.solutionModel || "gemini-2.0-flash"}:generateContent?key=${this.geminiApiKey}`,
+            `https://generativelanguage.googleapis.com/v1beta/models/${config.solutionModel || "gemini-2.0-flash"}:streamGenerateContent?alt=sse&key=${this.geminiApiKey}`,
             {
               contents: geminiMessages,
               generationConfig: {
@@ -848,16 +1132,31 @@ export class ProcessingHelper {
                 maxOutputTokens: 4000
               }
             },
-            { signal }
+            { signal, responseType: "stream" }
           );
 
-          const responseData = response.data as GeminiResponse;
-          
-          if (!responseData.candidates || responseData.candidates.length === 0) {
+          const streamer = this.createSolutionStreamer();
+          const parseSse = createSseParser();
+          const decoder = new TextDecoder();
+          for await (const chunk of response.data as AsyncIterable<Uint8Array>) {
+            if (signal.aborted) break;
+            for (const payload of parseSse(decoder.decode(chunk, { stream: true }))) {
+              const text = geminiTextFromPayload(payload);
+              if (text) streamer.add(text);
+            }
+          }
+          for (const payload of parseSse("\n")) {
+            const text = geminiTextFromPayload(payload);
+            if (text) streamer.add(text);
+          }
+          if (signal.aborted) {
+            return { success: false, error: "Processing was canceled by the user." };
+          }
+          responseContent = streamer.done();
+
+          if (!responseContent) {
             throw new Error("Empty response from Gemini API");
           }
-          
-          responseContent = responseData.candidates[0].content.parts[0].text;
         } catch (error) {
           console.error("Error using Gemini API for solution:", error);
           return {
@@ -881,21 +1180,38 @@ export class ProcessingHelper {
               content: [
                 {
                   type: "text" as const,
-                  text: `You are an expert coding interview assistant. Provide a clear, optimal solution with detailed explanations for this problem:\n\n${promptText}`
+                  text: `${systemText}\n\n${promptText}`
                 }
               ]
             }
           ];
 
           // Send to Anthropic API
-          const response = await this.anthropicClient.messages.create({
-            model: config.solutionModel || "claude-3-7-sonnet-20250219",
-            max_tokens: 4000,
-            messages: messages,
-            temperature: 0.2
-          });
+          const stream = await this.anthropicClient.messages.create(
+            {
+              model: config.solutionModel || "claude-3-7-sonnet-20250219",
+              max_tokens: 4000,
+              messages: messages,
+              temperature: 0.2,
+              stream: true
+            },
+            { signal }
+          );
 
-          responseContent = (response.content[0] as { type: 'text', text: string }).text;
+          const streamer = this.createSolutionStreamer();
+          for await (const event of stream) {
+            if (signal.aborted) break;
+            if (
+              event.type === "content_block_delta" &&
+              event.delta.type === "text_delta"
+            ) {
+              streamer.add(event.delta.text);
+            }
+          }
+          if (signal.aborted) {
+            return { success: false, error: "Processing was canceled by the user." };
+          }
+          responseContent = streamer.done();
         } catch (error: any) {
           console.error("Error using Anthropic API for solution:", error);
 
@@ -926,7 +1242,21 @@ export class ProcessingHelper {
         };
       }
 
-      const formattedResponse = parseSolutionResponse(responseContent);
+      // Only coding answers are code that can be run against the examples.
+      const modeResponse = parseModeSolutionResponse(questionType, responseContent);
+      const formattedResponse = {
+        ...(modeResponse ??
+          (await this.verifySolution(
+            parseSolutionResponse(responseContent),
+            problemInfo,
+            language,
+            signal
+          ))),
+        question_type: questionType
+      };
+      if (signal.aborted) {
+        return { success: false, error: "Processing was canceled by the user." };
+      }
 
       return { success: true, data: formattedResponse };
     } catch (error: any) {
@@ -1232,8 +1562,115 @@ If you include code examples, use proper markdown code blocks with language spec
     }
   }
 
+  private async exploreSolution<T>(
+    code: string,
+    run: (problemInfo: ProblemInfo, language: string, signal: AbortSignal) => Promise<T>
+  ): Promise<{ success: true; data: T } | { success: false; error: string }> {
+    const problemInfo = this.deps.getProblemInfo() as ProblemInfo | null
+    if (!problemInfo || typeof code !== "string" || !code.trim()) {
+      return { success: false, error: "Solve a problem first." }
+    }
+    this.initializeAIClient()
+    const controller = new AbortController()
+    this.exploreAbortControllers.add(controller)
+    try {
+      // The solution keeps the language it was written in, even if the setting changed since.
+      const language = this.solutionLanguage ?? (await this.getLanguage())
+      return { success: true, data: await run(problemInfo, language, controller.signal) }
+    } catch (error) {
+      if (controller.signal.aborted) {
+        return { success: false, error: "Canceled." }
+      }
+      console.error("Solution follow-up failed:", error)
+      return { success: false, error: this.formatRequestError(error) }
+    } finally {
+      this.exploreAbortControllers.delete(controller)
+    }
+  }
+
+  public generateApproaches(code: string) {
+    return this.exploreSolution(code, async (problemInfo, language, signal) => {
+      const approaches = parseApproachesResponse(
+        await this.completeText(buildApproachesPrompt(problemInfo, language, code), signal)
+      )
+      if (approaches.length < 2) {
+        throw new Error("The model did not return approaches to compare. Try again.")
+      }
+      return approaches
+    })
+  }
+
+  private saveToHistory(solution: unknown): void {
+    try {
+      const { code, verification, question_type } = (solution ?? {}) as {
+        code?: unknown
+        verification?: { status?: string }
+        question_type?: unknown
+      }
+      // Algorithm topics only apply to coding problems; other questions are filed by type.
+      const questionType = sanitizeQuestionType(question_type)
+      const topics =
+        questionType === "coding" ? undefined : [QUESTION_MODES[questionType].label.toLowerCase()]
+      const problemInfo = this.deps.getProblemInfo() as ProblemInfo | null
+      if (!configHelper.loadConfig().saveHistory || !problemInfo || typeof code !== "string") return
+      const failedExamples = verification?.status === "failed" || verification?.status === "error"
+      historyStore.save(problemInfo, this.solutionLanguage ?? "", code, failedExamples, topics)
+    } catch (error) {
+      console.error("Could not save the problem to history:", error)
+    }
+  }
+
+  /** Records how well the user could solve the current problem and schedules its next review. */
+  public gradeCurrentProblem(grade: unknown) {
+    const problemInfo = this.deps.getProblemInfo() as ProblemInfo | null
+    if (!isGrade(grade) || typeof problemInfo?.problem_statement !== "string") {
+      return { success: false as const, error: "Solve a problem first." }
+    }
+    try {
+      const entry = historyStore.reviewProblem(problemInfo.problem_statement, grade)
+      return entry
+        ? { success: true as const, data: entry }
+        : { success: false as const, error: "This problem is not saved in your history." }
+    } catch (error) {
+      console.error("Could not save the review:", error)
+      return { success: false as const, error: "Could not save the review." }
+    }
+  }
+
+  public generateCoaching(code: string) {
+    return this.exploreSolution(code, async (problemInfo, language, signal) => {
+      const coaching = parseCoachingResponse(
+        await this.completeText(buildCoachingPrompt(problemInfo, language, code), signal)
+      )
+      if (!coaching) throw new Error("The model did not return any hints. Try again.")
+      return coaching
+    })
+  }
+
+  public askFollowUp(code: string, question: string, history: FollowUpTurn[]) {
+    return this.exploreSolution(code, async (problemInfo, language, signal) => {
+      if (typeof question !== "string" || !question.trim()) {
+        throw new Error("Type a question first.")
+      }
+      const turns = (Array.isArray(history) ? history : []).filter(
+        (turn) => typeof turn?.question === "string" && typeof turn?.answer === "string"
+      )
+      const answer = (
+        await this.completeText(
+          buildFollowUpPrompt(problemInfo, language, code, turns, question),
+          signal
+        )
+      ).trim()
+      if (!answer) throw new Error("The model returned an empty answer. Try again.")
+      return answer
+    })
+  }
+
   public cancelOngoingRequests(): void {
     let wasCancelled = false
+
+    for (const controller of this.exploreAbortControllers) controller.abort()
+    this.exploreAbortControllers.clear()
 
     if (this.currentProcessingAbortController) {
       this.currentProcessingAbortController.abort()

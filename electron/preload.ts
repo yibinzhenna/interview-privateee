@@ -108,6 +108,13 @@ const electronAPI = {
       ipcRenderer.removeListener(PROCESSING_EVENTS.NO_SCREENSHOTS, subscription)
     }
   },
+  onSolutionStream: (callback: (data: { code: string }) => void) => {
+    const subscription = (_: any, data: { code: string }) => callback(data)
+    ipcRenderer.on("solution-stream", subscription)
+    return () => {
+      ipcRenderer.removeListener("solution-stream", subscription)
+    }
+  },
   onProblemExtracted: (callback: (data: any) => void) => {
     const subscription = (_: any, data: any) => callback(data)
     ipcRenderer.on(PROCESSING_EVENTS.PROBLEM_EXTRACTED, subscription)
@@ -181,6 +188,11 @@ const electronAPI = {
     model?: string
     language?: string
     opacity?: number
+    verifySolutions?: boolean
+    coachMode?: boolean
+    saveHistory?: boolean
+    questionType?: "coding" | "sql" | "system_design" | "behavioral"
+    customBaseUrl?: string
   }) => ipcRenderer.invoke("update-config", config),
   onShowSettings: (callback: () => void) => {
     const subscription = () => callback()
@@ -189,9 +201,28 @@ const electronAPI = {
       ipcRenderer.removeListener("show-settings-dialog", subscription)
     }
   },
+  getHistory: () => ipcRenderer.invoke("get-history"),
+  gradeCurrentProblem: (grade: string) =>
+    ipcRenderer.invoke("grade-current-problem", grade),
+  reviewHistoryEntry: (id: string, grade: string) =>
+    ipcRenderer.invoke("review-history-entry", id, grade),
+  deleteHistoryEntry: (id: string) =>
+    ipcRenderer.invoke("delete-history-entry", id),
+  clearHistory: () => ipcRenderer.invoke("clear-history"),
+  generateCoaching: (code: string) =>
+    ipcRenderer.invoke("generate-coaching", code),
+  generateApproaches: (code: string) =>
+    ipcRenderer.invoke("generate-approaches", code),
+  askFollowUp: (payload: {
+    code: string
+    question: string
+    history: { question: string; answer: string }[]
+  }) => ipcRenderer.invoke("ask-follow-up", payload),
+  transcribeAudio: (audio: Uint8Array) => ipcRenderer.invoke("transcribe-audio", audio),
+  solveQuestion: (question: string) => ipcRenderer.invoke("solve-question", question),
   checkApiKey: () => ipcRenderer.invoke("check-api-key"),
-  validateApiKey: (apiKey: string, provider?: string) =>
-    ipcRenderer.invoke("validate-api-key", apiKey, provider),
+  validateApiKey: (apiKey: string, provider?: string, baseUrl?: string) =>
+    ipcRenderer.invoke("validate-api-key", apiKey, provider, baseUrl),
   openExternal: (url: string) => 
     ipcRenderer.invoke("openExternal", url),
   onApiKeyInvalid: (callback: () => void) => {

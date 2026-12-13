@@ -7,9 +7,18 @@ import ScreenshotQueue from "../components/Queue/ScreenshotQueue"
 
 import { ProblemStatementData } from "../types/solutions"
 import SolutionCommands from "../components/Solutions/SolutionCommands"
+import ReviewBar from "../components/History/ReviewBar"
+import CoachPanel from "../components/Solutions/CoachPanel"
+import SolutionExplorer from "../components/Solutions/SolutionExplorer"
 import Debug from "./Debug"
 import { useToast } from "../contexts/toast"
 import { COMMAND_KEY } from "../utils/platform"
+import {
+  QUESTION_MODES,
+  answerLanguage,
+  sanitizeQuestionType
+} from "../../electron/questionModes"
+import type { QuestionType } from "../../electron/questionModes"
 
 export const ContentSection = ({
   title,
@@ -37,7 +46,7 @@ export const ContentSection = ({
     )}
   </div>
 )
-const SolutionSection = ({
+export const SolutionSection = ({
   title,
   content,
   isLoading,
@@ -98,6 +107,50 @@ const SolutionSection = ({
           </SyntaxHighlighter>
         </div>
       )}
+    </div>
+  )
+}
+
+export interface SolutionVerification {
+  status: "passed" | "failed" | "error" | "unsupported" | "no-examples"
+  passed: number
+  total: number
+  repairs: number
+  examples: { index: number; passed: boolean; detail?: string }[]
+  message?: string
+}
+
+export const VerificationBadge = ({
+  verification
+}: {
+  verification: SolutionVerification | null
+}) => {
+  if (!verification) return null
+  const { status, passed, total, repairs, examples, message } = verification
+  const tone =
+    status === "passed"
+      ? "bg-green-500/15 text-green-300 border-green-500/30"
+      : status === "failed" || status === "error"
+        ? "bg-red-500/15 text-red-300 border-red-500/30"
+        : "bg-white/5 text-white/60 border-white/10"
+  const label =
+    status === "passed"
+      ? `Passed ${passed}/${total} examples${repairs > 0 ? " after auto-repair" : ""}`
+      : status === "failed"
+        ? `Failed ${total - passed}/${total} examples`
+        : status === "error"
+          ? "Could not run the examples"
+          : "Not checked"
+  const failures = examples.filter((example) => !example.passed)
+  return (
+    <div className={`rounded-md border px-3 py-2 text-[13px] ${tone}`}>
+      <div className="font-medium">{label}</div>
+      {message && <div className="text-xs opacity-80 mt-0.5">{message}</div>}
+      {failures.map((example) => (
+        <div key={example.index} className="text-xs opacity-80 mt-0.5 font-mono break-all">
+          Example {example.index}: {example.detail || "failed"}
+        </div>
+      ))}
     </div>
   )
 }
@@ -181,6 +234,23 @@ const Solutions: React.FC<SolutionsProps> = ({
   const [problemStatementData, setProblemStatementData] =
     useState<ProblemStatementData | null>(null)
   const [solutionData, setSolutionData] = useState<string | null>(null)
+  const [streamingCode, setStreamingCode] = useState<string | null>(null)
+  const [coachSetting, setCoachMode] = useState(false)
+  // The type being solved comes from settings; a finished solution carries its own.
+  const [configQuestionType, setConfigQuestionType] =
+    useState<QuestionType>("coding")
+  const [solvedQuestionType, setSolvedQuestionType] =
+    useState<QuestionType | null>(null)
+  const questionType = solvedQuestionType ?? configQuestionType
+  const { sections } = QUESTION_MODES[questionType]
+  const solutionLanguage = answerLanguage(questionType, currentLanguage)
+  // Hints and approach comparisons are written for algorithm problems only.
+  const isCoding = questionType === "coding"
+  const coachMode = coachSetting && isCoding
+  const [revealedSolution, setRevealedSolution] = useState<string | null>(null)
+  const solutionHidden = coachMode && revealedSolution !== solutionData
+  const [verificationData, setVerificationData] =
+    useState<SolutionVerification | null>(null)
   const [thoughtsData, setThoughtsData] = useState<string[] | null>(null)
   const [timeComplexityData, setTimeComplexityData] = useState<string | null>(
     null
@@ -226,6 +296,18 @@ const Solutions: React.FC<SolutionsProps> = ({
 
     fetchScreenshots()
   }, [solutionData])
+
+  const refreshCoachMode = () => {
+    window.electronAPI
+      .getConfig()
+      .then((config: { coachMode?: boolean; questionType?: string }) => {
+        setCoachMode(config.coachMode === true)
+        setConfigQuestionType(sanitizeQuestionType(config.questionType))
+      })
+      .catch(() => undefined)
+  }
+
+  useEffect(refreshCoachMode, [])
 
   const { showToast } = useToast()
 
@@ -292,13 +374,19 @@ const Solutions: React.FC<SolutionsProps> = ({
       }),
       window.electronAPI.onSolutionStart(() => {
         // Every time processing starts, reset relevant states
+        refreshCoachMode()
+        setSolvedQuestionType(null)
         setSolutionData(null)
+        setStreamingCode(null)
         setThoughtsData(null)
         setTimeComplexityData(null)
         setSpaceComplexityData(null)
       }),
       window.electronAPI.onProblemExtracted((data) => {
         queryClient.setQueryData(["problem_statement"], data)
+      }),
+      window.electronAPI.onSolutionStream((data: { code: string }) => {
+        setStreamingCode(data.code)
       }),
       //if there was an error processing the initial solution
       window.electronAPI.onSolutionError((error: string) => {
@@ -330,11 +418,15 @@ const Solutions: React.FC<SolutionsProps> = ({
           code: data.code,
           thoughts: data.thoughts,
           time_complexity: data.time_complexity,
-          space_complexity: data.space_complexity
+          space_complexity: data.space_complexity,
+          verification: data.verification
         }
+        setSolvedQuestionType(sanitizeQuestionType(data.question_type))
 
         queryClient.setQueryData(["solution"], solutionData)
+        setStreamingCode(null)
         setSolutionData(solutionData.code || null)
+        setVerificationData(solutionData.verification || null)
         setThoughtsData(solutionData.thoughts || null)
         setTimeComplexityData(solutionData.time_complexity || null)
         setSpaceComplexityData(solutionData.space_complexity || null)
@@ -413,9 +505,11 @@ const Solutions: React.FC<SolutionsProps> = ({
           thoughts: string[]
           time_complexity: string
           space_complexity: string
+          verification?: SolutionVerification
         } | null
 
         setSolutionData(solution?.code ?? null)
+        setVerificationData(solution?.verification ?? null)
         setThoughtsData(solution?.thoughts ?? null)
         setTimeComplexityData(solution?.time_complexity ?? null)
         setSpaceComplexityData(solution?.space_complexity ?? null)
@@ -506,20 +600,53 @@ const Solutions: React.FC<SolutionsProps> = ({
                       content={problemStatementData?.problem_statement}
                       isLoading={!problemStatementData}
                     />
-                    {problemStatementData && (
-                      <div className="mt-4 flex">
-                        <p className="text-xs bg-gradient-to-r from-gray-300 via-gray-100 to-gray-300 bg-clip-text text-transparent animate-pulse">
-                          Generating solutions...
-                        </p>
-                      </div>
+                    {streamingCode && !coachMode ? (
+                      <SolutionSection
+                        title={`${sections.answer} (writing...)`}
+                        content={streamingCode}
+                        isLoading={false}
+                        currentLanguage={solutionLanguage}
+                      />
+                    ) : (
+                      problemStatementData && (
+                        <div className="mt-4 flex">
+                          <p className="text-xs bg-gradient-to-r from-gray-300 via-gray-100 to-gray-300 bg-clip-text text-transparent animate-pulse">
+                            Generating solutions...
+                          </p>
+                        </div>
+                      )
                     )}
                   </>
                 )}
 
-                {solutionData && (
+                {solutionData && coachMode && (
+                  <ContentSection
+                    title="Problem Statement"
+                    content={problemStatementData?.problem_statement}
+                    isLoading={!problemStatementData}
+                  />
+                )}
+
+                {solutionData && coachMode && (
+                  <CoachPanel key={solutionData} code={solutionData} autoLoad />
+                )}
+
+                {solutionData && solutionHidden && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setRevealedSolution(solutionData)}
+                      className="text-xs text-white bg-white/10 hover:bg-white/20 rounded px-2 py-1 transition"
+                    >
+                      Reveal solution
+                    </button>
+                  </>
+                )}
+
+                {solutionData && !solutionHidden && (
                   <>
                     <ContentSection
-                      title={`My Thoughts (${COMMAND_KEY} + Arrow keys to scroll)`}
+                      title={`${sections.points} (${COMMAND_KEY} + Arrow keys to scroll)`}
                       content={
                         thoughtsData && (
                           <div className="space-y-3">
@@ -540,17 +667,48 @@ const Solutions: React.FC<SolutionsProps> = ({
                       isLoading={!thoughtsData}
                     />
 
+                    <VerificationBadge verification={verificationData} />
+
                     <SolutionSection
-                      title="Solution"
+                      title={sections.answer}
                       content={solutionData}
                       isLoading={!solutionData}
-                      currentLanguage={currentLanguage}
+                      currentLanguage={solutionLanguage}
                     />
 
-                    <ComplexitySection
-                      timeComplexity={timeComplexityData}
-                      spaceComplexity={spaceComplexityData}
-                      isLoading={!timeComplexityData || !spaceComplexityData}
+                    {questionType === "coding" ? (
+                      <ComplexitySection
+                        timeComplexity={timeComplexityData}
+                        spaceComplexity={spaceComplexityData}
+                        isLoading={!timeComplexityData || !spaceComplexityData}
+                      />
+                    ) : (
+                      [timeComplexityData, spaceComplexityData].map(
+                        (note, index) =>
+                          note && (
+                            <ContentSection
+                              key={sections.notes[index]}
+                              title={sections.notes[index]}
+                              content={
+                                <p className="whitespace-pre-wrap">{note}</p>
+                              }
+                              isLoading={false}
+                            />
+                          )
+                      )
+                    )}
+
+                    {isCoding && !coachMode && (
+                      <CoachPanel key={`coach-${solutionData}`} code={solutionData} />
+                    )}
+
+                    <ReviewBar key={`review-${solutionData}`} />
+
+                    <SolutionExplorer
+                      key={solutionData}
+                      code={solutionData}
+                      currentLanguage={currentLanguage}
+                      showApproaches={isCoding}
                     />
                   </>
                 )}

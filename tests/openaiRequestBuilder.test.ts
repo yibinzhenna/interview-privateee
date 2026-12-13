@@ -296,3 +296,12 @@ test("OpenAI SDK streams solution chunks cleanly against mocked SSE endpoint", a
   assert.match(parsed.time_complexity, /O\(1\)/);
   assert.match(parsed.space_complexity, /O\(1\)/);
 });
+
+test("parseSolutionResponse keeps numbered time and space complexity sections separate", () => {
+  const parsed = parseSolutionResponse(
+    "1. Code:\n```python\nx = 1\n```\n2. Your Thoughts:\n- One\n3. Time complexity: O(n) because one pass.\n4. Space complexity: O(1) because no extra storage."
+  );
+  assert.ok(parsed.time_complexity.startsWith("O(n)"));
+  assert.ok(!/space/i.test(parsed.time_complexity));
+  assert.ok(parsed.space_complexity.startsWith("O(1)"));
+});

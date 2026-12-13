@@ -98,6 +98,8 @@ export function buildExtractionRequest(params: {
   model?: string;
   language: string;
   imageDataList: string[];
+  /** Replaces the coding-problem instruction, for other question types. */
+  instruction?: string;
 }): ChatCompletionCreateParamsNonStreaming {
   const model = sanitizeModelForStage(params.model, params.provider, "extraction");
   return {
@@ -106,6 +108,7 @@ export function buildExtractionRequest(params: {
       {
         role: "system",
         content:
+          params.instruction ??
           "You are a coding challenge interpreter. Analyze the screenshot of the coding problem and extract all relevant information. Return the information in JSON format with these fields: problem_statement, constraints, example_input, example_output. Just return the structured JSON without any other text."
       },
       {
@@ -113,7 +116,9 @@ export function buildExtractionRequest(params: {
         content: [
           {
             type: "text",
-            text: `Extract the coding problem details from these screenshots. Return in JSON format. Preferred coding language we gonna use for this problem is ${params.language}.`
+            text: params.instruction
+              ? "Extract the interview question from these screenshots. Return in JSON format."
+              : `Extract the coding problem details from these screenshots. Return in JSON format. Preferred coding language we gonna use for this problem is ${params.language}.`
           },
           ...params.imageDataList.map((data) => ({
             type: "image_url" as const,
@@ -254,9 +259,12 @@ export function buildSolutionRequest(params: {
   model?: string;
   problemInfo: ProblemInfo;
   language: string;
+  /** Replaces the coding prompts, for other question types. */
+  prompt?: { system: string; user: string };
 }): ChatCompletionCreateParamsNonStreaming {
   const model = sanitizeModelForStage(params.model, params.provider, "solution");
-  const promptText = buildSolutionPrompt(params.problemInfo, params.language);
+  const promptText =
+    params.prompt?.user ?? buildSolutionPrompt(params.problemInfo, params.language);
 
   return {
     model,
@@ -264,6 +272,7 @@ export function buildSolutionRequest(params: {
       {
         role: "system",
         content:
+          params.prompt?.system ??
           "You are an expert coding interview assistant. Provide clear, optimal solutions with detailed explanations."
       },
       {
@@ -358,7 +367,7 @@ export function parseSolutionResponse(responseContent: string): FormattedSolutio
   }
 
   const timeComplexityPattern =
-    /Time complexity:?\s*([^\n]+(?:\n[^\n]+)*?)(?=\n\s*Space complexity|$)/i;
+    /Time complexity:?\s*([^\n]+(?:\n[^\n]+)*?)(?=\n\s*(?:\d+[.)]\s*)?[*#\s]*Space complexity|$)/i;
   const spaceComplexityPattern =
     /Space complexity:?\s*([^\n]+(?:\n[^\n]+)*?)(?=\n\s*[A-Z]|$)/i;
 
@@ -426,6 +435,17 @@ export function formatOpenAICompatibleError(
     message?: string;
   };
   const status = errObj?.status ?? errObj?.response?.status;
+
+  if (providerConfig.userDefinedEndpoint) {
+    const code = (error as { code?: string; cause?: { code?: string } })?.cause?.code
+      ?? (error as { code?: string })?.code;
+    if (code === "ECONNREFUSED" || /connection error/i.test(errObj?.message ?? "")) {
+      return "Could not reach the model server. Check that it is running and that the base URL in Settings is correct.";
+    }
+    if (status === 404) {
+      return "The server did not find that model or endpoint. Check the model name and that the base URL ends in /v1.";
+    }
+  }
 
   if (status === 401) {
     return `Invalid ${name} API key. Please check your Settings or ${providerConfig.envVar} environment variable.`;

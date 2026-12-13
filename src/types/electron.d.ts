@@ -18,7 +18,53 @@ export interface ElectronAPI {
   ) => () => void
   onResetView: (callback: () => void) => () => void
   onSolutionStart: (callback: () => void) => () => void
+  onSolutionStream: (
+    callback: (data: { code: string }) => void
+  ) => () => void
   onDebugStart: (callback: () => void) => () => void
+  getHistory: () => Promise<import("../../electron/history").HistoryEntry[]>
+  gradeCurrentProblem: (grade: import("../../electron/history").Grade) => Promise<
+    | { success: true; data: import("../../electron/history").HistoryEntry }
+    | { success: false; error: string }
+  >
+  reviewHistoryEntry: (
+    id: string,
+    grade: import("../../electron/history").Grade
+  ) => Promise<
+    | { success: true; data: import("../../electron/history").HistoryEntry }
+    | { success: false; error: string }
+  >
+  deleteHistoryEntry: (id: string) => Promise<{ success: boolean; error?: string }>
+  clearHistory: () => Promise<{ success: boolean; error?: string }>
+  generateCoaching: (code: string) => Promise<
+    | { success: true; data: { hints: string[]; talk_through: string[] } }
+    | { success: false; error: string }
+  >
+  generateApproaches: (code: string) => Promise<
+    | {
+        success: true
+        data: {
+          name: string
+          idea: string
+          time_complexity: string
+          space_complexity: string
+          tradeoffs: string
+          code: string
+        }[]
+      }
+    | { success: false; error: string }
+  >
+  transcribeAudio: (
+    audio: Uint8Array
+  ) => Promise<{ success: true; data: string } | { success: false; error: string }>
+  solveQuestion: (question: string) => Promise<{ success: boolean; error?: string }>
+  askFollowUp: (payload: {
+    code: string
+    question: string
+    history: { question: string; answer: string }[]
+  }) => Promise<
+    { success: true; data: string } | { success: false; error: string }
+  >
   onDebugSuccess: (callback: (data: any) => void) => () => void
   onSolutionError: (callback: (error: string) => void) => () => void
   onProcessingNoScreenshots: (callback: () => void) => () => void
@@ -46,29 +92,40 @@ export interface ElectronAPI {
   // API & provider configuration methods
   getConfig: () => Promise<{
     apiKey: string
-    apiProvider: "openai" | "gemini" | "anthropic" | "deepseek"
+    apiProvider: "openai" | "gemini" | "anthropic" | "deepseek" | "custom"
     extractionModel: string
     solutionModel: string
     debuggingModel: string
     language?: string
     opacity?: number
+    verifySolutions?: boolean
+    coachMode?: boolean
+    saveHistory?: boolean
+    questionType?: import("../../electron/questionModes").QuestionType
+    customBaseUrl?: string
     apiKeySource?: "settings" | "env" | "none"
-    envApiKeys?: Record<"openai" | "gemini" | "anthropic" | "deepseek", boolean>
+    envApiKeys?: Record<"openai" | "gemini" | "anthropic" | "deepseek" | "custom", boolean>
   }>
   updateConfig: (config: {
     apiKey?: string
-    apiProvider?: "openai" | "gemini" | "anthropic" | "deepseek"
+    apiProvider?: "openai" | "gemini" | "anthropic" | "deepseek" | "custom"
     extractionModel?: string
     solutionModel?: string
     debuggingModel?: string
     model?: string
     language?: string
     opacity?: number
+    verifySolutions?: boolean
+    coachMode?: boolean
+    saveHistory?: boolean
+    questionType?: import("../../electron/questionModes").QuestionType
+    customBaseUrl?: string
   }) => Promise<unknown>
   checkApiKey: () => Promise<boolean>
   validateApiKey: (
     apiKey: string,
-    provider?: "openai" | "gemini" | "anthropic" | "deepseek"
+    provider?: "openai" | "gemini" | "anthropic" | "deepseek" | "custom",
+    baseUrl?: string
   ) => Promise<{ valid: boolean; error?: string }>
   openLink: (url: string) => void
   onApiKeyInvalid: (callback: () => void) => () => void

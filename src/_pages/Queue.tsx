@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from "react"
 import { useQuery } from "@tanstack/react-query"
 import ScreenshotQueue from "../components/Queue/ScreenshotQueue"
 import QueueCommands from "../components/Queue/QueueCommands"
+import HistoryPanel from "../components/History/HistoryPanel"
+import QuestionBox from "../components/Queue/QuestionBox"
 
 import { useToast } from "../contexts/toast"
 import { Screenshot } from "../types/screenshots"
@@ -89,8 +91,12 @@ const Queue: React.FC<QueueProps> = ({
 
     // Set up event listeners
     const cleanupFunctions = [
-      window.electronAPI.onScreenshotTaken(() => refetch()),
-      window.electronAPI.onResetView(() => refetch()),
+      window.electronAPI.onScreenshotTaken(() => {
+        void refetch()
+      }),
+      window.electronAPI.onResetView(() => {
+        void refetch()
+      }),
       window.electronAPI.onDeleteLastScreenshot(async () => {
         if (screenshots.length > 0) {
           const lastScreenshot = screenshots[screenshots.length - 1];
@@ -150,6 +156,8 @@ const Queue: React.FC<QueueProps> = ({
             setLanguage={setLanguage}
           />
         </div>
+        <QuestionBox />
+        <HistoryPanel />
       </div>
     </div>
   )

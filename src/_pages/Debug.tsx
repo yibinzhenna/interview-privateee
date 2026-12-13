@@ -146,8 +146,12 @@ const Debug: React.FC<DebugProps> = ({
 
     // Set up event listeners
     const cleanupFunctions = [
-      window.electronAPI.onScreenshotTaken(() => refetch()),
-      window.electronAPI.onResetView(() => refetch()),
+      window.electronAPI.onScreenshotTaken(() => {
+        void refetch()
+      }),
+      window.electronAPI.onResetView(() => {
+        void refetch()
+      }),
       window.electronAPI.onDebugSuccess((data) => {
         console.log("Debug success event received with data:", data);
         queryClient.setQueryData(["new_solution"], data);

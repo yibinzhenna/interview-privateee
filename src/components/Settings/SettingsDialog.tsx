@@ -1,3 +1,9 @@
+import {
+  QUESTION_MODES,
+  QUESTION_TYPES,
+  sanitizeQuestionType,
+} from "../../../electron/questionModes";
+import type { QuestionType } from "../../../electron/questionModes";
 import { useState, useEffect } from "react";
 import {
   Dialog,
@@ -13,6 +19,7 @@ import { useToast } from "../../contexts/toast";
 import {
   APIProvider,
   ModelStage,
+  DEFAULT_CUSTOM_BASE_URL,
   PROVIDER_CONFIGS,
   SUPPORTED_PROVIDERS,
   getInvalidKeyFormatError,
@@ -20,7 +27,9 @@ import {
   getModelsForStage,
   isOpenAICompatibleProvider,
   isValidApiKeyFormatForProvider,
+  isUnencryptedRemoteUrl,
   isValidProvider,
+  normalizeBaseUrl,
 } from "../../../electron/providers";
 
 type ModelCategory = {
@@ -56,6 +65,7 @@ const emptyEnvKeyStatus: Record<APIProvider, boolean> = {
   gemini: false,
   anthropic: false,
   deepseek: false,
+  custom: false,
 };
 
 interface SettingsDialogProps {
@@ -80,6 +90,11 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
   );
   const [envApiKeys, setEnvApiKeys] =
     useState<Record<APIProvider, boolean>>(emptyEnvKeyStatus);
+  const [verifySolutions, setVerifySolutions] = useState(true);
+  const [coachMode, setCoachMode] = useState(false);
+  const [saveHistory, setSaveHistory] = useState(true);
+  const [questionType, setQuestionType] = useState<QuestionType>("coding");
+  const [customBaseUrl, setCustomBaseUrl] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
   const [isTestingKey, setIsTestingKey] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -119,6 +134,11 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
           setExtractionModel(config.extractionModel || defaults.extraction);
           setSolutionModel(config.solutionModel || defaults.solution);
           setDebuggingModel(config.debuggingModel || defaults.debugging);
+          setVerifySolutions(config.verifySolutions !== false);
+          setCoachMode(config.coachMode === true);
+          setSaveHistory(config.saveHistory !== false);
+          setQuestionType(sanitizeQuestionType(config.questionType));
+          setCustomBaseUrl(config.customBaseUrl || "");
           setEnvApiKeys(config.envApiKeys || emptyEnvKeyStatus);
         })
         .catch((error: unknown) => {
@@ -146,10 +166,16 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
 
   const hasEnvKeyForProvider = envApiKeys[apiProvider];
   const providerConfig = PROVIDER_CONFIGS[apiProvider];
+  const keyOptional = providerConfig.keyOptional === true;
+  const usesCustomEndpoint = providerConfig.userDefinedEndpoint === true;
+  const baseUrlError =
+    usesCustomEndpoint && customBaseUrl.trim() && !normalizeBaseUrl(customBaseUrl)
+      ? "Enter a URL starting with http:// or https://, for example http://localhost:11434/v1"
+      : null;
 
   const handleTestKey = async () => {
     const trimmedKey = apiKey.trim();
-    if (!trimmedKey && !hasEnvKeyForProvider) {
+    if (!trimmedKey && !hasEnvKeyForProvider && !keyOptional) {
       const msg = getMissingKeyError(apiProvider);
       setKeyError(msg);
       showToast("Missing API Key", msg, "error");
@@ -166,11 +192,17 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
     setIsTestingKey(true);
     setKeyError(null);
     try {
-      const result = await window.electronAPI.validateApiKey(trimmedKey, apiProvider);
+      const result = await window.electronAPI.validateApiKey(
+        trimmedKey,
+        apiProvider,
+        usesCustomEndpoint ? customBaseUrl : undefined
+      );
       if (result.valid) {
         showToast(
-          "Key Verified",
-          `${providerConfig.displayName} API key is valid`,
+          usesCustomEndpoint ? "Connected" : "Key Verified",
+          usesCustomEndpoint
+            ? "The model server answered"
+            : `${providerConfig.displayName} API key is valid`,
           "success"
         );
       } else {
@@ -190,7 +222,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
 
   const handleSave = async () => {
     const trimmedKey = apiKey.trim();
-    if (!trimmedKey && !hasEnvKeyForProvider) {
+    if (!trimmedKey && !hasEnvKeyForProvider && !keyOptional) {
       const msg = getMissingKeyError(apiProvider);
       setKeyError(msg);
       showToast("Missing API Key", msg, "error");
@@ -213,15 +245,17 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
         extractionModel,
         solutionModel,
         debuggingModel,
+        verifySolutions,
+        coachMode,
+        saveHistory,
+        questionType,
+        ...(usesCustomEndpoint ? { customBaseUrl } : {}),
       });
 
       if (result) {
-        showToast("Success", "Settings saved successfully", "success");
         handleOpenChange(false);
-
-        setTimeout(() => {
-          window.location.reload();
-        }, 1500);
+        // Reload at once: a solve started before a delayed reload would lose its answer.
+        window.location.reload();
       }
     } catch (error) {
       console.error("Failed to save settings:", error);
@@ -240,7 +274,10 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
     window.electronAPI.openLink(url);
   };
 
-  const canSave = !isLoading && (apiKey.trim().length > 0 || hasEnvKeyForProvider);
+  const canSave =
+    !isLoading &&
+    !baseUrlError &&
+    (apiKey.trim().length > 0 || hasEnvKeyForProvider || keyOptional);
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -305,6 +342,39 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
             </div>
           </div>
 
+          {usesCustomEndpoint && (
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-white" htmlFor="customBaseUrl">
+                Base URL
+              </label>
+              <Input
+                id="customBaseUrl"
+                type="text"
+                value={customBaseUrl}
+                onChange={(e) => setCustomBaseUrl(e.target.value)}
+                placeholder={DEFAULT_CUSTOM_BASE_URL}
+                className="bg-black/50 border-white/10 text-white"
+              />
+              {baseUrlError && (
+                <p className="text-xs text-red-400" role="alert">
+                  {baseUrlError}
+                </p>
+              )}
+              {isUnencryptedRemoteUrl(customBaseUrl) && (
+                <p className="text-xs text-amber-400" role="alert">
+                  This address uses http:// on another machine, so screenshots
+                  and the API key travel unencrypted. Use https:// unless the
+                  server is on a network you trust.
+                </p>
+              )}
+              <p className="text-xs text-white/50">
+                Any OpenAI-compatible server. Leave blank for Ollama on this
+                computer ({DEFAULT_CUSTOM_BASE_URL}); LM Studio uses
+                http://localhost:1234/v1. Screenshots are sent only to this URL.
+              </p>
+            </div>
+          )}
+
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-sm font-medium text-white" htmlFor="apiKey">
@@ -314,10 +384,18 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
                 <button
                   type="button"
                   onClick={handleTestKey}
-                  disabled={isTestingKey || (!apiKey.trim() && !hasEnvKeyForProvider)}
+                  disabled={
+                    isTestingKey ||
+                    !!baseUrlError ||
+                    (!apiKey.trim() && !hasEnvKeyForProvider && !keyOptional)
+                  }
                   className="text-xs text-blue-400 hover:underline disabled:opacity-40 cursor-pointer"
                 >
-                  {isTestingKey ? "Verifying..." : "Verify Key"}
+                  {isTestingKey
+                    ? "Verifying..."
+                    : usesCustomEndpoint
+                    ? "Test Connection"
+                    : "Verify Key"}
                 </button>
               )}
             </div>
@@ -347,6 +425,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
                 Using {providerConfig.envVar} from environment (leave blank to keep using it).
               </p>
             )}
+            {!usesCustomEndpoint && (<>
             <p className="text-xs text-white/50">
               Your API key is stored locally (or read from {providerConfig.envVar}) and never sent to any server except {providerConfig.displayName}.
             </p>
@@ -375,6 +454,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
                 3. Create a new API key and paste it here (or set {providerConfig.envVar})
               </p>
             </div>
+            </>)}
           </div>
 
           <div className="space-y-2 mt-4">
@@ -428,6 +508,18 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
 
             {modelCategories.map((category) => {
               const models = getModelsForStage(apiProvider, category.stage);
+              const stageValue =
+                category.key === "extractionModel"
+                  ? extractionModel
+                  : category.key === "solutionModel"
+                  ? solutionModel
+                  : debuggingModel;
+              const setStageValue =
+                category.key === "extractionModel"
+                  ? setExtractionModel
+                  : category.key === "solutionModel"
+                  ? setSolutionModel
+                  : setDebuggingModel;
 
               return (
                 <div key={category.key} className="mb-4">
@@ -435,6 +527,17 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
                     {category.title}
                   </label>
                   <p className="text-xs text-white/60 mb-2">{category.description}</p>
+
+                  {usesCustomEndpoint && (
+                    <Input
+                      type="text"
+                      aria-label={`${category.title} model`}
+                      value={stageValue}
+                      onChange={(e) => setStageValue(e.target.value)}
+                      placeholder={providerConfig.defaultModels[category.stage]}
+                      className="bg-black/50 border-white/10 text-white"
+                    />
+                  )}
 
                   <div className="space-y-2">
                     {models.map((m) => {
@@ -481,6 +584,87 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
               );
             })}
           </div>
+          <div className="space-y-2 mt-4">
+            <label
+              htmlFor="question-type"
+              className="block text-sm font-medium text-white"
+            >
+              Question type
+            </label>
+            <select
+              id="question-type"
+              value={questionType}
+              onChange={(e) =>
+                setQuestionType(sanitizeQuestionType(e.target.value))
+              }
+              className="bg-black/80 text-white/90 rounded px-2 py-1 text-sm outline-none border border-white/10 focus:border-white/20"
+              style={{ WebkitAppearance: "menulist" }}
+            >
+              {QUESTION_TYPES.map((type) => (
+                <option key={type} value={type} className="bg-black text-white">
+                  {QUESTION_MODES[type].label}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-white/60">
+              {QUESTION_MODES[questionType].description}
+            </p>
+          </div>
+          <label className="flex items-start gap-2 mt-4 cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={verifySolutions}
+              onChange={(e) => setVerifySolutions(e.target.checked)}
+            />
+            <span>
+              <span className="block text-sm font-medium text-white">
+                Check solutions against the examples
+              </span>
+              <span className="block text-xs text-white/60">
+                Runs the generated Python, JavaScript, or Ruby code on this
+                computer against the problem's examples and repairs it if one
+                fails. Uses one to three extra model calls.
+              </span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2 mt-4 cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={coachMode}
+              onChange={(e) => setCoachMode(e.target.checked)}
+            />
+            <span>
+              <span className="block text-sm font-medium text-white">
+                Coach mode
+              </span>
+              <span className="block text-xs text-white/60">
+                Hides the solution and shows hints one at a time, so you can
+                solve the problem yourself. You can reveal the solution at any
+                point. Uses one extra model call. Applies to coding questions
+                only.
+              </span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2 mt-4 cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={saveHistory}
+              onChange={(e) => setSaveHistory(e.target.checked)}
+            />
+            <span>
+              <span className="block text-sm font-medium text-white">
+                Save solved problems for review
+              </span>
+              <span className="block text-xs text-white/60">
+                Keeps each problem and its solution in a file on this computer
+                and schedules it for re-practice. Nothing is uploaded; you can
+                delete the history from the History panel.
+              </span>
+            </span>
+          </label>
         </div>
         <DialogFooter className="flex justify-between sm:justify-between">
           <Button

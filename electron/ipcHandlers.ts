@@ -4,6 +4,8 @@ import { ipcMain, shell } from "electron"
 import { IIpcHandlerDeps } from "./main"
 import { configHelper } from "./ConfigHelper"
 import { APIProvider, isValidProvider } from "./providers"
+import { historyStore } from "./HistoryStore"
+import { isGrade } from "./history"
 
 export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
   console.log("Initializing IPC handlers")
@@ -27,9 +29,13 @@ export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
     return configHelper.hasApiKey();
   })
   
-  ipcMain.handle("validate-api-key", async (_event, apiKey: string, provider?: APIProvider) => {
+  ipcMain.handle("validate-api-key", async (_event, apiKey: string, provider?: APIProvider, baseUrl?: string) => {
     const targetProvider = provider && isValidProvider(provider) ? provider : undefined;
-    return configHelper.testApiKey(apiKey, targetProvider);
+    return configHelper.testApiKey(
+      apiKey,
+      targetProvider,
+      typeof baseUrl === "string" ? baseUrl : undefined
+    );
   })
 
   // Screenshot queue handlers
@@ -209,6 +215,78 @@ export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
       console.error("Error processing screenshots:", error)
       return { error: "Failed to process screenshots" }
     }
+  })
+
+  // Problem history handlers. The history is a local file; nothing is uploaded.
+  const historyFailed = { success: false, error: "Could not update your history." }
+  ipcMain.handle("get-history", () => historyStore.list())
+  ipcMain.handle("grade-current-problem", (_event, grade: unknown) => {
+    return deps.processingHelper?.gradeCurrentProblem(grade) ?? historyFailed
+  })
+  ipcMain.handle("review-history-entry", (_event, id: unknown, grade: unknown) => {
+    try {
+      const entry = typeof id === "string" && isGrade(grade) ? historyStore.review(id, grade) : null
+      return entry ? { success: true, data: entry } : historyFailed
+    } catch (error) {
+      console.error("Could not save the review:", error)
+      return historyFailed
+    }
+  })
+  ipcMain.handle("delete-history-entry", (_event, id: unknown) => {
+    try {
+      if (typeof id === "string") historyStore.remove(id)
+      return { success: true }
+    } catch (error) {
+      console.error("Could not delete the history entry:", error)
+      return historyFailed
+    }
+  })
+  ipcMain.handle("clear-history", () => {
+    try {
+      historyStore.clear()
+      return { success: true }
+    } catch (error) {
+      console.error("Could not clear the history:", error)
+      return historyFailed
+    }
+  })
+
+  // Solution exploration handlers
+  const notReady = { success: false, error: "The app is still starting. Try again." }
+  ipcMain.handle("generate-approaches", async (_event, code: string) => {
+    return (await deps.processingHelper?.generateApproaches(code)) ?? notReady
+  })
+
+  ipcMain.handle("generate-coaching", async (_event, code: string) => {
+    return (await deps.processingHelper?.generateCoaching(code)) ?? notReady
+  })
+
+  ipcMain.handle(
+    "ask-follow-up",
+    async (
+      _event,
+      payload: {
+        code: string
+        question: string
+        history: { question: string; answer: string }[]
+      }
+    ) => {
+      return (
+        (await deps.processingHelper?.askFollowUp(
+          payload?.code,
+          payload?.question,
+          payload?.history
+        )) ?? notReady
+      )
+    }
+  )
+
+  ipcMain.handle("transcribe-audio", async (_event, audio: unknown) => {
+    return (await deps.processingHelper?.transcribeAudio(audio)) ?? notReady
+  })
+
+  ipcMain.handle("solve-question", async (_event, question: unknown) => {
+    return (await deps.processingHelper?.solveQuestion(question)) ?? notReady
   })
 
   // Reset handlers
