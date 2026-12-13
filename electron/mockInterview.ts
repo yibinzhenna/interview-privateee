@@ -103,7 +103,7 @@ export function buildMockProblemPrompt(
   avoidTitles: string[]
 ): string {
   const about = topic.trim().slice(0, MAX_TOPIC_LENGTH);
-  const avoid = avoidTitles.slice(0, 30).map((title) => `- ${title.slice(0, 100)}`);
+  const avoid = avoidTitles.slice(-30).map((title) => `- ${title.slice(0, 100)}`);
   return `You are a software engineering interviewer. Set one ${difficulty} coding interview problem${about ? ` on the topic "${about}"` : ""} that takes about ${INTERVIEW_MINUTES[difficulty]} minutes.
 ${avoid.length ? `\nThe candidate has just practiced these, so pick something different:\n${avoid.join("\n")}\n` : ""}
 Return ONLY a JSON object, with no markdown and no text around it, in this shape:

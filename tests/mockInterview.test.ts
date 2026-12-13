@@ -27,6 +27,14 @@ const turns: MockTurn[] = [
   { role: "candidate", text: "I'd use a hash map." }
 ];
 
+test("the problem prompt keeps the most recent problems when the list is long", () => {
+  const titles = Array.from({ length: 35 }, (_, index) => `Problem ${index + 1}.`);
+  const prompt = buildMockProblemPrompt("easy", "", titles);
+  assert.match(prompt, /- Problem 35\./);
+  assert.match(prompt, /- Problem 6\./);
+  assert.doesNotMatch(prompt, /- Problem 5\./);
+});
+
 test("the problem prompt names the difficulty, the topic, and problems to avoid", () => {
   const prompt = buildMockProblemPrompt("hard", "  graphs ", ["Two sum", "LRU cache"]);
   assert.match(prompt, /one hard coding interview problem on the topic "graphs"/);
