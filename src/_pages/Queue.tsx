@@ -18,14 +18,12 @@ async function fetchScreenshots(): Promise<Screenshot[]> {
 
 interface QueueProps {
   setView: (view: "queue" | "solutions" | "debug") => void
-  credits: number
   currentLanguage: string
   setLanguage: (language: string) => void
 }
 
 const Queue: React.FC<QueueProps> = ({
   setView,
-  credits,
   currentLanguage,
   setLanguage
 }) => {
@@ -117,8 +115,7 @@ const Queue: React.FC<QueueProps> = ({
           "There are no screenshots to process.",
           "neutral"
         )
-      }),
-      // Removed out of credits handler - unlimited credits in this version
+      })
     ]
 
     return () => {
@@ -149,7 +146,6 @@ const Queue: React.FC<QueueProps> = ({
           <QueueCommands
             onTooltipVisibilityChange={handleTooltipVisibilityChange}
             screenshotCount={screenshots.length}
-            credits={credits}
             currentLanguage={currentLanguage}
             setLanguage={setLanguage}
           />

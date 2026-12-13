@@ -3,8 +3,6 @@
 import { ToastMessage } from "./components/ui/toast"
 
 interface ImportMetaEnv {
-  readonly VITE_SUPABASE_URL: string
-  readonly VITE_SUPABASE_ANON_KEY: string
   readonly NODE_ENV: string
 }
 
@@ -13,10 +11,6 @@ interface ImportMeta {
 }
 
 interface ElectronAPI {
-  openSubscriptionPortal: (authData: {
-    id: string
-    email: string
-  }) => Promise<{ success: boolean; error?: string }>
   updateContentDimensions: (dimensions: {
     width: number
     height: number
@@ -52,8 +46,6 @@ interface ElectronAPI {
   triggerMoveRight: () => Promise<{ success: boolean; error?: string }>
   triggerMoveUp: () => Promise<{ success: boolean; error?: string }>
   triggerMoveDown: () => Promise<{ success: boolean; error?: string }>
-  onSubscriptionUpdated: (callback: () => void) => () => void
-  onSubscriptionPortalClosed: (callback: () => void) => () => void
   // Add update-related methods
   startUpdate: () => Promise<{ success: boolean; error?: string }>
   installUpdate: () => void
@@ -69,8 +61,6 @@ interface Window {
       removeListener(channel: string, func: (...args: any[]) => void): void
     }
   }
-  __CREDITS__: number
   __LANGUAGE__: string
   __IS_INITIALIZED__: boolean
-  __AUTH_TOKEN__: string
 }

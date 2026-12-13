@@ -1,4 +1,4 @@
-import SubscribedApp from "./_pages/SubscribedApp"
+import MainApp from "./_pages/MainApp"
 import { UpdateNotification } from "./components/UpdateNotification"
 import {
   QueryClient,
@@ -39,7 +39,6 @@ function App() {
     description: "",
     variant: "neutral" as "neutral" | "success" | "error"
   })
-  const [credits, setCredits] = useState<number>(999) // Unlimited credits
   const [currentLanguage, setCurrentLanguage] = useState<string>("python")
   const [isInitialized, setIsInitialized] = useState(false)
   const [hasApiKey, setHasApiKey] = useState(false)
@@ -47,12 +46,6 @@ function App() {
   // Note: Model selection is now handled via separate extraction/solution/debugging model settings
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
-
-  // Set unlimited credits
-  const updateCredits = useCallback(() => {
-    setCredits(999) // No credit limit in this version
-    window.__CREDITS__ = 999
-  }, [])
 
   // Helper function to safely update language
   const updateLanguage = useCallback((newLanguage: string) => {
@@ -152,9 +145,6 @@ function App() {
     // Load config and set values
     const initializeApp = async () => {
       try {
-        // Set unlimited credits
-        updateCredits()
-        
         // Load config including language and model settings
         const config = await window.electronAPI.getConfig()
         
@@ -183,7 +173,7 @@ function App() {
     const onApiKeyInvalid = () => {
       showToast(
         "API Key Invalid",
-        "Your API key is missing, invalid, or has insufficient credits. Please check Settings.",
+        "Your API key is missing, invalid, or has insufficient balance. Please check Settings.",
         "error"
       )
       setApiKeyDialogOpen(true)
@@ -193,22 +183,13 @@ function App() {
     // Setup API key invalid listener
     window.electronAPI.onApiKeyInvalid(onApiKeyInvalid)
 
-    // Define a no-op handler for solution success
-    const unsubscribeSolutionSuccess = window.electronAPI.onSolutionSuccess(
-      () => {
-        console.log("Solution success - no credits deducted in this version")
-        // No credit deduction in this version
-      }
-    )
-
     // Cleanup function
     return () => {
       window.electronAPI.removeListener("API_KEY_INVALID", onApiKeyInvalid)
-      unsubscribeSolutionSuccess()
       window.__IS_INITIALIZED__ = false
       setIsInitialized(false)
     }
-  }, [updateCredits, updateLanguage, markInitialized, showToast])
+  }, [updateLanguage, markInitialized, showToast])
 
   // API Key dialog management
   const handleOpenSettings = useCallback(() => {
@@ -244,8 +225,7 @@ function App() {
           <div className="relative">
             {isInitialized ? (
               hasApiKey ? (
-                <SubscribedApp
-                  credits={credits}
+                <MainApp
                   currentLanguage={currentLanguage}
                   setLanguage={updateLanguage}
                 />
