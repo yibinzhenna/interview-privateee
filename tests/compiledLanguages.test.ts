@@ -115,8 +115,12 @@ test("a compiled program that loops forever is stopped by the run time limit", a
 const STANDALONE: Record<string, { code: string; harness: string }> = {
   cpp: {
     code: `#include <iostream>
-int main() {
+int main() // {}
+{
     int a = 0, b = 0;
+    const char* raw = R"x(}")x";
+    int big = 1'000'000; char brace = '}';
+    if (!raw || big < brace) return 1;
     std::cin >> a >> b;
     if (a > 100) { std::cout << "}" << std::endl; return 1; } // not the end }
     std::cout << a + b << std::endl;

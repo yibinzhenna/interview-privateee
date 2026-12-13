@@ -87,12 +87,20 @@ const OWN_MAIN: Record<string, { pattern: RegExp; renamed: string }> = {
   golang: { pattern: /\bfunc\s+main\s*\(/, renamed: "func solutionMain(" }
 };
 
-// Index of the brace closing the block opened at `open`, skipping literals and comments.
-function closingBrace(code: string, open: number): number {
+// Index of the brace closing the first C++ block at or after `from`, skipping literals and comments.
+function closingBrace(code: string, from: number): number {
   let depth = 0;
-  for (let i = open; i < code.length; i++) {
+  for (let i = from; i < code.length; i++) {
     const ch = code[i];
-    if (ch === '"' || ch === "'") {
+    if (ch === '"' && code[i - 1] === "R") {
+      const paren = code.indexOf("(", i);
+      const end = paren < 0 ? -1 : code.indexOf(`)${code.slice(i + 1, paren)}"`, paren);
+      if (end < 0) return -1;
+      i = end + paren - i;
+    } else if (ch === '"') {
+      for (i++; i < code.length && code[i] !== ch; i++) if (code[i] === "\\") i++;
+    } else if (ch === "'" && (code[i + 1] === "\\" || code[i + 2] === "'")) {
+      // Anything else is a digit separator, as in 1'000'000.
       for (i++; i < code.length && code[i] !== ch; i++) if (code[i] === "\\") i++;
     } else if (ch === "/" && code[i + 1] === "/") {
       while (i < code.length && code[i] !== "\n") i++;
@@ -115,8 +123,7 @@ function renameMain(language: string, code: string): string {
   let renamed = code;
   if (language === "cpp") {
     // Only the real main may fall off its end; as a plain function it needs a return.
-    const open = code.indexOf("{", match.index);
-    const close = open < 0 ? -1 : closingBrace(code, open);
+    const close = closingBrace(code, match.index);
     if (close >= 0) renamed = `${code.slice(0, close)}\nreturn 0;\n${code.slice(close)}`;
   }
   return renamed.replace(own.pattern, own.renamed);
