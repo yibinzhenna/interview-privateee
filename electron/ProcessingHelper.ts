@@ -82,21 +82,14 @@ interface GeminiResponse {
     finishReason: string;
   }>;
 }
-interface AnthropicMessage {
-  role: 'user' | 'assistant';
-  content: Array<{
-    type: 'text' | 'image';
-    text?: string;
-    source?: {
-      type: 'base64';
-      media_type: string;
-      data: string;
-    };
-  }>;
-}
+type RequestError = {
+  status?: number;
+  message?: string;
+  response?: { status?: number };
+};
 export class ProcessingHelper {
   private deps: IProcessingHelperDeps
-  private screenshotHelper: ScreenshotHelper
+  private screenshotHelper: ScreenshotHelper | null
   private exploreAbortControllers = new Set<AbortController>()
   private solutionLanguage: string | null = null
   private openaiClient: OpenAI | null = null
@@ -295,7 +288,7 @@ export class ProcessingHelper {
       if (this.currentProcessingAbortController) return
 
       mainWindow.webContents.send(this.deps.PROCESSING_EVENTS.INITIAL_START)
-      const screenshotQueue = this.screenshotHelper.getScreenshotQueue()
+      const screenshotQueue = this.screenshotHelper?.getScreenshotQueue()
       console.log("Processing main queue screenshots:", screenshotQueue)
       
       // Check if the queue is empty
@@ -323,7 +316,7 @@ export class ProcessingHelper {
             try {
               return {
                 path,
-                preview: await this.screenshotHelper.getImagePreview(path),
+                preview: await this.screenshotHelper?.getImagePreview(path),
                 data: fs.readFileSync(path).toString('base64')
               };
             } catch (err) {
@@ -334,7 +327,7 @@ export class ProcessingHelper {
         )
 
         // Filter out any nulls from failed screenshots
-        const validScreenshots = screenshots.filter(Boolean);
+        const validScreenshots = screenshots.filter((s) => s !== null);
         
         if (validScreenshots.length === 0) {
           throw new Error("Failed to load screenshot data");
@@ -371,7 +364,8 @@ export class ProcessingHelper {
         )
         this.saveToHistory(result.data)
         this.deps.setView("solutions")
-      } catch (error: any) {
+      } catch (caught) {
+        const error = caught as RequestError;
         mainWindow.webContents.send(
           this.deps.PROCESSING_EVENTS.INITIAL_SOLUTION_ERROR,
           error
@@ -397,7 +391,7 @@ export class ProcessingHelper {
     } else {
       // view == 'solutions'
       const extraScreenshotQueue =
-        this.screenshotHelper.getExtraScreenshotQueue()
+        this.screenshotHelper?.getExtraScreenshotQueue()
       console.log("Processing extra queue screenshots:", extraScreenshotQueue)
       
       // Check if the extra queue is empty
@@ -425,7 +419,7 @@ export class ProcessingHelper {
       try {
         // Get all screenshots (both main and extra) for processing
         const allPaths = [
-          ...this.screenshotHelper.getScreenshotQueue(),
+          ...(this.screenshotHelper?.getScreenshotQueue() ?? []),
           ...existingExtraScreenshots
         ];
         
@@ -439,7 +433,7 @@ export class ProcessingHelper {
               
               return {
                 path,
-                preview: await this.screenshotHelper.getImagePreview(path),
+                preview: await this.screenshotHelper?.getImagePreview(path),
                 data: fs.readFileSync(path).toString('base64')
               };
             } catch (err) {
@@ -450,7 +444,7 @@ export class ProcessingHelper {
         )
         
         // Filter out any nulls from failed screenshots
-        const validScreenshots = screenshots.filter(Boolean);
+        const validScreenshots = screenshots.filter((s) => s !== null);
         
         if (validScreenshots.length === 0) {
           throw new Error("Failed to load screenshot data for debugging");
@@ -478,7 +472,8 @@ export class ProcessingHelper {
             result.error
           )
         }
-      } catch (error: any) {
+      } catch (caught) {
+        const error = caught as RequestError;
         if (axios.isCancel(error)) {
           mainWindow.webContents.send(
             this.deps.PROCESSING_EVENTS.DEBUG_ERROR,
@@ -720,7 +715,8 @@ export class ProcessingHelper {
           const responseText = (response.content[0] as { type: 'text', text: string }).text;
           const jsonText = responseText.replace(/```json|```/g, '').trim();
           problemInfo = JSON.parse(jsonText);
-        } catch (error: any) {
+        } catch (caught) {
+          const error = caught as RequestError;
           console.error("Error using Anthropic API:", error);
 
           // Add specific handling for Claude's limitations
@@ -765,7 +761,7 @@ export class ProcessingHelper {
         const solutionsResult = await this.generateSolutionsHelper(signal);
         if (solutionsResult.success) {
           // Clear any existing extra screenshots before transitioning to solutions view
-          this.screenshotHelper.clearExtraScreenshotQueue();
+          this.screenshotHelper?.clearExtraScreenshotQueue();
           
           // Final progress update
           mainWindow.webContents.send("processing-status", {
@@ -786,7 +782,8 @@ export class ProcessingHelper {
       }
 
       return { success: false, error: "Failed to process screenshots" };
-    } catch (error: any) {
+    } catch (caught) {
+      const error = caught as RequestError;
       // If the request was cancelled, don't retry
       if (axios.isCancel(error)) {
         return {
@@ -936,7 +933,7 @@ export class ProcessingHelper {
         this.deps.setView("queue")
         return { success: false, error }
       }
-      this.screenshotHelper.clearExtraScreenshotQueue()
+      this.screenshotHelper?.clearExtraScreenshotQueue()
       mainWindow.webContents.send(this.deps.PROCESSING_EVENTS.SOLUTION_SUCCESS, result.data)
       this.saveToHistory(result.data)
       this.deps.setView("solutions")
@@ -1212,7 +1209,8 @@ export class ProcessingHelper {
             return { success: false, error: "Processing was canceled by the user." };
           }
           responseContent = streamer.done();
-        } catch (error: any) {
+        } catch (caught) {
+          const error = caught as RequestError;
           console.error("Error using Anthropic API for solution:", error);
 
           // Add specific handling for Claude's limitations
@@ -1259,7 +1257,8 @@ export class ProcessingHelper {
       }
 
       return { success: true, data: formattedResponse };
-    } catch (error: any) {
+    } catch (caught) {
+      const error = caught as RequestError;
       if (axios.isCancel(error)) {
         return {
           success: false,
@@ -1488,7 +1487,8 @@ If you include code examples, use proper markdown code blocks with language spec
           });
           
           debugContent = (response.content[0] as { type: 'text', text: string }).text;
-        } catch (error: any) {
+        } catch (caught) {
+          const error = caught as RequestError;
           console.error("Error using Anthropic API for debugging:", error);
           
           // Add specific handling for Claude's limitations
@@ -1556,7 +1556,8 @@ If you include code examples, use proper markdown code blocks with language spec
       };
 
       return { success: true, data: response };
-    } catch (error: any) {
+    } catch (caught) {
+      const error = caught as RequestError;
       console.error("Debug processing error:", error);
       return { success: false, error: error.message || "Failed to process debug request" };
     }

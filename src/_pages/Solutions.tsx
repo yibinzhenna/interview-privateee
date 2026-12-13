@@ -1,6 +1,6 @@
 // Solutions.tsx
 import React, { useState, useEffect, useRef } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import { SyntaxHighlighter, dracula } from "../components/shared/CodeHighlighter"
 
 import ScreenshotQueue from "../components/Queue/ScreenshotQueue"
@@ -436,7 +436,7 @@ const Solutions: React.FC<SolutionsProps> = ({
           try {
             const existing = await window.electronAPI.getScreenshots()
             const screenshots =
-              existing.previews?.map((p) => ({
+              existing?.map((p) => ({
                 id: p.path,
                 path: p.path,
                 preview: p.preview,

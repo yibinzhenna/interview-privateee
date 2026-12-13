@@ -42,7 +42,6 @@ function App() {
   const [currentLanguage, setCurrentLanguage] = useState<string>("python")
   const [isInitialized, setIsInitialized] = useState(false)
   const [hasApiKey, setHasApiKey] = useState(false)
-  const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false)
   // Note: Model selection is now handled via separate extraction/solution/debugging model settings
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
@@ -176,7 +175,6 @@ function App() {
         "Your API key is missing, invalid, or has insufficient balance. Please check Settings.",
         "error"
       )
-      setApiKeyDialogOpen(true)
       setIsSettingsOpen(true)
     }
 
@@ -201,22 +199,6 @@ function App() {
     console.log('Settings dialog state changed:', open);
     setIsSettingsOpen(open);
   }, []);
-
-  const handleApiKeySave = useCallback(async (apiKey: string) => {
-    try {
-      await window.electronAPI.updateConfig({ apiKey })
-      setHasApiKey(true)
-      showToast("Success", "API key saved successfully", "success")
-      
-      // Reload app after a short delay to reinitialize with the new API key
-      setTimeout(() => {
-        window.location.reload()
-      }, 1500)
-    } catch (error) {
-      console.error("Failed to save API key:", error)
-      showToast("Error", "Failed to save API key", "error")
-    }
-  }, [showToast])
 
   return (
     <QueryClientProvider client={queryClient}>

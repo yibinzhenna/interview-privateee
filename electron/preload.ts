@@ -1,6 +1,5 @@
 console.log("Preload script starting...")
-import { contextBridge, ipcRenderer } from "electron"
-const { shell } = require("electron")
+import { contextBridge, ipcRenderer, shell } from "electron"
 
 export const PROCESSING_EVENTS = {
   //global states
@@ -48,7 +47,7 @@ const electronAPI = {
   onScreenshotTaken: (
     callback: (data: { path: string; preview: string }) => void
   ) => {
-    const subscription = (_: any, data: { path: string; preview: string }) =>
+    const subscription = (_: unknown, data: { path: string; preview: string }) =>
       callback(data)
     ipcRenderer.on("screenshot-taken", subscription)
     return () => {
@@ -76,7 +75,7 @@ const electronAPI = {
       ipcRenderer.removeListener(PROCESSING_EVENTS.DEBUG_START, subscription)
     }
   },
-  onDebugSuccess: (callback: (data: any) => void) => {
+  onDebugSuccess: (callback: (data: unknown) => void) => {
     ipcRenderer.on("debug-success", (_event, data) => callback(data))
     return () => {
       ipcRenderer.removeListener("debug-success", (_event, data) =>
@@ -85,14 +84,14 @@ const electronAPI = {
     }
   },
   onDebugError: (callback: (error: string) => void) => {
-    const subscription = (_: any, error: string) => callback(error)
+    const subscription = (_: unknown, error: string) => callback(error)
     ipcRenderer.on(PROCESSING_EVENTS.DEBUG_ERROR, subscription)
     return () => {
       ipcRenderer.removeListener(PROCESSING_EVENTS.DEBUG_ERROR, subscription)
     }
   },
   onSolutionError: (callback: (error: string) => void) => {
-    const subscription = (_: any, error: string) => callback(error)
+    const subscription = (_: unknown, error: string) => callback(error)
     ipcRenderer.on(PROCESSING_EVENTS.INITIAL_SOLUTION_ERROR, subscription)
     return () => {
       ipcRenderer.removeListener(
@@ -109,14 +108,14 @@ const electronAPI = {
     }
   },
   onSolutionStream: (callback: (data: { code: string }) => void) => {
-    const subscription = (_: any, data: { code: string }) => callback(data)
+    const subscription = (_: unknown, data: { code: string }) => callback(data)
     ipcRenderer.on("solution-stream", subscription)
     return () => {
       ipcRenderer.removeListener("solution-stream", subscription)
     }
   },
-  onProblemExtracted: (callback: (data: any) => void) => {
-    const subscription = (_: any, data: any) => callback(data)
+  onProblemExtracted: (callback: (data: unknown) => void) => {
+    const subscription = (_: unknown, data: unknown) => callback(data)
     ipcRenderer.on(PROCESSING_EVENTS.PROBLEM_EXTRACTED, subscription)
     return () => {
       ipcRenderer.removeListener(
@@ -125,8 +124,8 @@ const electronAPI = {
       )
     }
   },
-  onSolutionSuccess: (callback: (data: any) => void) => {
-    const subscription = (_: any, data: any) => callback(data)
+  onSolutionSuccess: (callback: (data: unknown) => void) => {
+    const subscription = (_: unknown, data: unknown) => callback(data)
     ipcRenderer.on(PROCESSING_EVENTS.SOLUTION_SUCCESS, subscription)
     return () => {
       ipcRenderer.removeListener(
@@ -161,15 +160,15 @@ const electronAPI = {
   },
   startUpdate: () => ipcRenderer.invoke("start-update"),
   installUpdate: () => ipcRenderer.invoke("install-update"),
-  onUpdateAvailable: (callback: (info: any) => void) => {
-    const subscription = (_: any, info: any) => callback(info)
+  onUpdateAvailable: (callback: (info: unknown) => void) => {
+    const subscription = (_: unknown, info: unknown) => callback(info)
     ipcRenderer.on("update-available", subscription)
     return () => {
       ipcRenderer.removeListener("update-available", subscription)
     }
   },
-  onUpdateDownloaded: (callback: (info: any) => void) => {
-    const subscription = (_: any, info: any) => callback(info)
+  onUpdateDownloaded: (callback: (info: unknown) => void) => {
+    const subscription = (_: unknown, info: unknown) => callback(info)
     ipcRenderer.on("update-downloaded", subscription)
     return () => {
       ipcRenderer.removeListener("update-downloaded", subscription)
@@ -232,7 +231,7 @@ const electronAPI = {
       ipcRenderer.removeListener(PROCESSING_EVENTS.API_KEY_INVALID, subscription)
     }
   },
-  removeListener: (eventName: string, callback: (...args: any[]) => void) => {
+  removeListener: (eventName: string, callback: (...args: unknown[]) => void) => {
     ipcRenderer.removeListener(eventName, callback)
   },
   onDeleteLastScreenshot: (callback: () => void) => {

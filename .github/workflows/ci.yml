@@ -30,16 +30,11 @@ jobs:
     - name: Clearing previous builds
       run: npm run clean
       
-    - name: Run Linter (repo-wide)
+    - name: Lint
       run: npm run lint
-      continue-on-error: true
 
-    - name: Lint provider & test modules
-      run: npx eslint electron/providers.ts electron/openaiRequestBuilder.ts electron/solutionVerifier.ts electron/streaming.ts electron/followUp.ts electron/history.ts electron/questionModes.ts electron/voice.ts electron/HistoryStore.ts electron/ConfigHelper.ts src/components/Settings/SettingsDialog.tsx src/components/Solutions/CoachPanel.tsx src/components/History src/components/Queue/QuestionBox.tsx benchmark/ tests/
-
-    - name: Type Check (repo-wide)
+    - name: Type Check (renderer)
       run: npx tsc --noEmit
-      continue-on-error: true
 
     - name: Type Check (Electron & Tests)
       run: npm run typecheck:electron && npm run typecheck:tests
