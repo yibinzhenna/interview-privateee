@@ -116,10 +116,10 @@ const STANDALONE: Record<string, { code: string; harness: string }> = {
   cpp: {
     code: `#include <iostream>
 int main() {
-    int a, b;
+    int a = 0, b = 0;
     std::cin >> a >> b;
+    if (a > 100) { std::cout << "}" << std::endl; return 1; } // not the end }
     std::cout << a + b << std::endl;
-    return 0;
 }`,
     harness: `#include <sstream>
 int main() {

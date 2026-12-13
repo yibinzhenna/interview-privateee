@@ -87,9 +87,39 @@ const OWN_MAIN: Record<string, { pattern: RegExp; renamed: string }> = {
   golang: { pattern: /\bfunc\s+main\s*\(/, renamed: "func solutionMain(" }
 };
 
+// Index of the brace closing the block opened at `open`, skipping literals and comments.
+function closingBrace(code: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    const ch = code[i];
+    if (ch === '"' || ch === "'") {
+      for (i++; i < code.length && code[i] !== ch; i++) if (code[i] === "\\") i++;
+    } else if (ch === "/" && code[i + 1] === "/") {
+      while (i < code.length && code[i] !== "\n") i++;
+    } else if (ch === "/" && code[i + 1] === "*") {
+      const end = code.indexOf("*/", i + 2);
+      i = end < 0 ? code.length : end + 1;
+    } else if (ch === "{") {
+      depth++;
+    } else if (ch === "}" && --depth === 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 function renameMain(language: string, code: string): string {
   const own = OWN_MAIN[language];
-  return own ? code.replace(own.pattern, own.renamed) : code;
+  const match = own?.pattern.exec(code);
+  if (!own || !match) return code;
+  let renamed = code;
+  if (language === "cpp") {
+    // Only the real main may fall off its end; as a plain function it needs a return.
+    const open = code.indexOf("{", match.index);
+    const close = open < 0 ? -1 : closingBrace(code, open);
+    if (close >= 0) renamed = `${code.slice(0, close)}\nreturn 0;\n${code.slice(close)}`;
+  }
+  return renamed.replace(own.pattern, own.renamed);
 }
 
 const RUNTIMES: Record<string, Runtime> = {
