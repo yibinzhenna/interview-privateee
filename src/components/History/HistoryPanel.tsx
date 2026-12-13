@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { SyntaxHighlighter, dracula } from "../shared/CodeHighlighter"
 import { GRADES, dueEntries, topicStats } from "../../../electron/history"
 import type { Grade, HistoryEntry } from "../../../electron/history"
+import type { ExportFormat } from "../../../electron/historyExport"
 import { GRADE_LABELS, describeDue } from "./labels"
 
 const buttonClass =
@@ -16,6 +17,24 @@ const HistoryPanel = () => {
   const [openEntry, setOpenEntry] = useState<string | null>(null)
   const [visible, setVisible] = useState(PAGE_SIZE)
   const [error, setError] = useState<string | null>(null)
+  const [exported, setExported] = useState<string | null>(null)
+
+  const exportTo = async (format: ExportFormat) => {
+    setError(null)
+    setExported(null)
+    try {
+      const result = await window.electronAPI.exportHistory(format)
+      if (!result.success) setError(result.error || "Could not export your history.")
+      else if (result.filePath) {
+        setExported(
+          `Saved ${result.count} problem${result.count === 1 ? "" : "s"} to ${result.filePath}` +
+            (format === "anki" ? ". In Anki, use File > Import to add them as cards." : ".")
+        )
+      }
+    } catch {
+      setError("Could not export your history.")
+    }
+  }
 
   const load = async () => {
     try {
@@ -162,6 +181,12 @@ const HistoryPanel = () => {
               Show more ({ordered.length - visible} hidden)
             </button>
           )}
+          <button type="button" onClick={() => exportTo("markdown")} className={`${buttonClass} mr-2`}>
+            Export as Markdown
+          </button>
+          <button type="button" onClick={() => exportTo("anki")} className={`${buttonClass} mr-2`}>
+            Export for Anki
+          </button>
           <button
             type="button"
             onClick={() => run(() => window.electronAPI.clearHistory())}
@@ -169,6 +194,7 @@ const HistoryPanel = () => {
           >
             Delete all history
           </button>
+          {exported && <p className="text-gray-300 break-all">{exported}</p>}
         </div>
       )}
     </div>

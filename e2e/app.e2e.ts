@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { _electron as electron } from "playwright-core";
+import { createEntry } from "../electron/history";
 import {
   FAKE_MODEL,
   FOLLOW_UP_ANSWER,
@@ -34,6 +35,14 @@ test("a typed question is solved, checked against its example, and answers a fol
   };
   fs.writeFileSync(path.join(home, "config.json"), JSON.stringify(config));
 
+  const saved = createEntry(
+    { problem_statement: "Reverse a string." },
+    "python",
+    "def reverse(s):\n    return s[::-1]",
+    Date.now()
+  );
+  fs.writeFileSync(path.join(home, "history.json"), JSON.stringify([saved]));
+
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && !/_API_KEY$/.test(key)) env[key] = value;
@@ -50,6 +59,15 @@ test("a typed question is solved, checked against its example, and answers a fol
   try {
     const page = await app.firstWindow();
     page.setDefaultTimeout(60_000);
+
+    const exportPath = path.join(home, "cards.txt");
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath });
+    }, exportPath);
+    await page.getByRole("button", { name: /^History \(/ }).click();
+    await page.getByRole("button", { name: "Export for Anki" }).click();
+    await page.getByText(/Saved 1 problem to .*cards\.txt/).waitFor();
+    assert.match(fs.readFileSync(exportPath, "utf8"), /^#separator:tab\n[\s\S]*Reverse a string/);
 
     await page.getByRole("button", { name: "Mock interview", exact: true }).click();
     await page.getByRole("button", { name: "Start interview" }).click();
@@ -90,8 +108,9 @@ test("a typed question is solved, checked against its example, and answers a fol
       server.prompts.some((prompt) => prompt.includes("Add two numbers")),
       "the typed question reached the model server"
     );
-    assert.ok(
-      fs.existsSync(path.join(home, "history.json")),
+    assert.match(
+      fs.readFileSync(path.join(home, "history.json"), "utf8"),
+      /Add two numbers/,
       "history was saved in the test's own data directory"
     );
     assert.ok(

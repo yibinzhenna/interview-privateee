@@ -49,6 +49,13 @@ export interface ElectronAPI {
   >
   deleteHistoryEntry: (id: string) => Promise<{ success: boolean; error?: string }>
   clearHistory: () => Promise<{ success: boolean; error?: string }>
+  exportHistory: (format: import("../../electron/historyExport").ExportFormat) => Promise<{
+    success: boolean
+    error?: string
+    canceled?: boolean
+    filePath?: string
+    count?: number
+  }>
   generateCoaching: (code: string) => Promise<
     | { success: true; data: { hints: string[]; talk_through: string[] } }
     | { success: false; error: string }

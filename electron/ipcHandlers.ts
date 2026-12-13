@@ -1,11 +1,13 @@
 // ipcHandlers.ts
 
-import { ipcMain, shell } from "electron"
+import fs from "node:fs"
+import { dialog, ipcMain, shell } from "electron"
 import { IIpcHandlerDeps } from "./main"
 import { configHelper } from "./ConfigHelper"
 import { APIProvider, isValidProvider } from "./providers"
 import { historyStore } from "./HistoryStore"
 import { isGrade } from "./history"
+import { EXPORT_FILES, exportHistory, isExportFormat } from "./historyExport"
 import { detectSandbox } from "./sandbox"
 
 export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
@@ -242,6 +244,30 @@ export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
     } catch (error) {
       console.error("Could not delete the history entry:", error)
       return historyFailed
+    }
+  })
+  // Writes the history to a file the user picks. Nothing is uploaded.
+  ipcMain.handle("export-history", async (_event, format: unknown) => {
+    const exportFailed = { success: false, error: "Could not export your history." }
+    if (!isExportFormat(format)) return exportFailed
+    try {
+      const file = EXPORT_FILES[format]
+      const options = {
+        title: "Export history",
+        defaultPath: file.name,
+        filters: [{ name: file.label, extensions: [file.extension] }]
+      }
+      const mainWindow = deps.getMainWindow()
+      const { canceled, filePath } = mainWindow
+        ? await dialog.showSaveDialog(mainWindow, options)
+        : await dialog.showSaveDialog(options)
+      if (canceled || !filePath) return { success: true, canceled: true }
+      const entries = historyStore.list()
+      fs.writeFileSync(filePath, exportHistory(format, entries, Date.now()))
+      return { success: true, filePath, count: entries.length }
+    } catch (error) {
+      console.error("Could not export the history:", error)
+      return exportFailed
     }
   })
   ipcMain.handle("clear-history", () => {

@@ -209,6 +209,7 @@ const electronAPI = {
   deleteHistoryEntry: (id: string) =>
     ipcRenderer.invoke("delete-history-entry", id),
   clearHistory: () => ipcRenderer.invoke("clear-history"),
+  exportHistory: (format: string) => ipcRenderer.invoke("export-history", format),
   generateCoaching: (code: string) =>
     ipcRenderer.invoke("generate-coaching", code),
   stressTestSolution: (code: string) =>
