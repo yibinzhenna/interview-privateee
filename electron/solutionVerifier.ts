@@ -242,12 +242,19 @@ function summarize(
         : (output.stderr.trim().split(/\r?\n/).pop() || "The test run produced no results.").slice(0, 300)
     };
   }
+  // A run that timed out or crashed may have stopped before later examples.
+  const incomplete = output.timedOut || output.exitCode !== 0;
   return {
-    status: passed === examples.length ? "passed" : "failed",
+    status: passed === examples.length && !incomplete ? "passed" : "failed",
     passed,
     total: examples.length,
     repairs,
-    examples
+    examples,
+    message: incomplete
+      ? output.timedOut
+        ? "The run timed out before every example finished."
+        : "The run crashed before every example finished."
+      : undefined
   };
 }
 

@@ -166,3 +166,19 @@ test("numeric example values from extraction do not skip verification", async ()
   });
   assert.equal(result.verification.status, "passed");
 });
+
+test("a run that hangs after a passing example is not reported as passed", async () => {
+  const complete = async () =>
+    "```javascript\nconsole.log('EXAMPLE 1 PASS');\nwhile (true) {}\n```";
+  const result = await verifyAndRepair({
+    problemInfo,
+    language: "javascript",
+    solution: solution(GOOD),
+    complete,
+    maxRepairs: 0,
+    timeoutMs: 500
+  });
+  assert.equal(result.verification.status, "failed");
+  assert.equal(result.verification.passed, 1);
+  assert.ok(result.verification.message?.includes("timed out"));
+});
