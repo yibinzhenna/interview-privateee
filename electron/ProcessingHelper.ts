@@ -932,7 +932,7 @@ export class ProcessingHelper {
       return { success: false, error: getMissingKeyError(config.apiProvider) }
     }
 
-    mainWindow.webContents.send(this.deps.PROCESSING_EVENTS.INITIAL_START)
+    mainWindow.webContents.send(this.deps.PROCESSING_EVENTS.INITIAL_START, "question")
     const controller = new AbortController()
     this.currentProcessingAbortController = controller
     try {

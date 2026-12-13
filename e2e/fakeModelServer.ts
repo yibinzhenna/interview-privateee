@@ -80,7 +80,9 @@ export interface FakeModelServer {
 }
 
 /** A local stand-in for an OpenAI-compatible model server, with canned answers. */
-export async function startFakeModelServer(): Promise<FakeModelServer> {
+export async function startFakeModelServer(
+  shouldFail: (prompt: string) => boolean = () => false
+): Promise<FakeModelServer> {
   const prompts: string[] = [];
   const server = http.createServer((req, res) => {
     if (req.method === "GET" && req.url?.endsWith("/models")) {
@@ -97,6 +99,11 @@ export async function startFakeModelServer(): Promise<FakeModelServer> {
       };
       const prompt = (body.messages ?? []).map((m) => textOf(m.content)).join("\n");
       prompts.push(prompt);
+      if (shouldFail(prompt)) {
+        res.writeHead(400, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: { message: "Test model rejected the question" } }));
+        return;
+      }
       const reply = replyFor(prompt);
       const base = { id: "chatcmpl-fake", created: 0, model: FAKE_MODEL };
       if (!body.stream) {

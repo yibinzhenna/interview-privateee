@@ -20,12 +20,14 @@ async function fetchScreenshots(): Promise<Screenshot[]> {
 }
 
 interface QueueProps {
+  hidden: boolean
   setView: (view: "queue" | "solutions" | "debug") => void
   currentLanguage: string
   setLanguage: (language: string) => void
 }
 
 const Queue: React.FC<QueueProps> = ({
+  hidden,
   setView,
   currentLanguage,
   setLanguage
@@ -67,6 +69,8 @@ const Queue: React.FC<QueueProps> = ({
   }
 
   useEffect(() => {
+    if (hidden) return
+
     // Height update logic
     const updateDimensions = () => {
       if (contentRef.current) {
@@ -127,7 +131,7 @@ const Queue: React.FC<QueueProps> = ({
       resizeObserver.disconnect()
       cleanupFunctions.forEach((cleanup) => cleanup())
     }
-  }, [isTooltipVisible, tooltipHeight, screenshots])
+  }, [hidden, isTooltipVisible, tooltipHeight, screenshots])
 
   const handleTooltipVisibilityChange = (visible: boolean, height: number) => {
     setIsTooltipVisible(visible)
@@ -135,7 +139,7 @@ const Queue: React.FC<QueueProps> = ({
   }
 
   return (
-    <div ref={contentRef} className={`bg-transparent w-1/2`}>
+    <div ref={contentRef} hidden={hidden} className={`bg-transparent w-1/2`}>
       <div className="px-4 py-3">
         <div className="space-y-3 w-fit">
           <ScreenshotQueue

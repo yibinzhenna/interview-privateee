@@ -15,9 +15,10 @@ import {
 } from "./fakeModelServer";
 
 const repoRoot = path.resolve(__dirname, "..", "..");
+const rejectedQuestion = "Find a path through the rejected graph.";
 
 test("a typed question is solved, checked against its example, and answers a follow-up", async () => {
-  const server = await startFakeModelServer();
+  const server = await startFakeModelServer((prompt) => prompt.includes(rejectedQuestion));
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
   const config = {
     apiKey: "",
@@ -92,6 +93,20 @@ test("a typed question is solved, checked against its example, and answers a fol
     await page.getByLabel("Message to the interviewer").fill("return max(a, b, c)");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await page.getByText(INTERVIEWER_REPLY).waitFor();
+
+    await page.locator("#typed-question").fill(rejectedQuestion);
+    await page.getByRole("button", { name: "Solve", exact: true }).click();
+    await page.getByRole("button", { name: "Solve", exact: true }).waitFor();
+    assert.ok(server.prompts.some((prompt) => prompt.includes(rejectedQuestion)));
+    assert.equal(
+      await page.getByText(INTERVIEWER_REPLY).isVisible(),
+      true,
+      "typed Solve failure removed the mock interview transcript"
+    );
+    await page.getByText("return max(a, b, c)").waitFor();
+    await page.getByRole("timer").getByText(/^\d+:\d\d left$/).waitFor();
+    await page.getByRole("alert").filter({ hasText: "Test model rejected the question" }).waitFor();
+
     await page.getByRole("button", { name: "Finish and get scorecard" }).click();
     await page.getByText("Scorecard:").waitFor();
     await page.getByText("Correctness: 5/5").waitFor();

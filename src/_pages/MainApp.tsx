@@ -15,7 +15,7 @@ const MainApp: React.FC<MainAppProps> = ({
   setLanguage
 }) => {
   const queryClient = useQueryClient()
-  const [view, setView] = useState<"queue" | "solutions" | "debug">("queue")
+  const [view, setView] = useState<"queue" | "solving-question" | "solutions" | "debug">("queue")
   const containerRef = useRef<HTMLDivElement>(null)
   const { showToast } = useToast()
 
@@ -97,8 +97,11 @@ const MainApp: React.FC<MainAppProps> = ({
   // Listen for events that might switch views or show errors
   useEffect(() => {
     const cleanupFunctions = [
-      window.electronAPI.onSolutionStart(() => {
-        setView("solutions")
+      window.electronAPI.onSolutionStart((source) => {
+        setView(source === "question" ? "solving-question" : "solutions")
+      }),
+      window.electronAPI.onSolutionSuccess(() => {
+        setView((current) => current === "solving-question" ? "solutions" : current)
       }),
       window.electronAPI.onUnauthorized(() => {
         queryClient.removeQueries({
@@ -136,6 +139,7 @@ const MainApp: React.FC<MainAppProps> = ({
         }
       }),
       window.electronAPI.onSolutionError((error: string) => {
+        setView((current) => current === "solving-question" ? "queue" : current)
         showToast("Error", error, "error")
       })
     ]
@@ -144,19 +148,21 @@ const MainApp: React.FC<MainAppProps> = ({
 
   return (
     <div ref={containerRef} className="min-h-0">
-      {view === "queue" ? (
+      {(view === "queue" || view === "solving-question") && (
         <Queue
+          hidden={view !== "queue"}
           setView={setView}
           currentLanguage={currentLanguage}
           setLanguage={setLanguage}
         />
-      ) : view === "solutions" ? (
+      )}
+      {(view === "solving-question" || view === "solutions") && (
         <Solutions
           setView={setView}
           currentLanguage={currentLanguage}
           setLanguage={setLanguage}
         />
-      ) : null}
+      )}
     </div>
   )
 }

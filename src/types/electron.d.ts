@@ -30,7 +30,7 @@ export interface ElectronAPI {
     callback: (data: { path: string; preview: string }) => void
   ) => () => void
   onResetView: (callback: () => void) => () => void
-  onSolutionStart: (callback: () => void) => () => void
+  onSolutionStart: (callback: (source?: "question") => void) => () => void
   onSolutionStream: (
     callback: (data: { code: string }) => void
   ) => () => void
