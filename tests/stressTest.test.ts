@@ -158,8 +158,8 @@ test("a run that never reports a count is an error, not a pass", async () => {
 
   const unsupported = await stressTest({
     problemInfo,
-    language: "java",
-    code: "class A {}",
+    language: "swift",
+    code: "struct A {}",
     complete: async () => ""
   });
   assert.equal(unsupported.status, "unsupported");

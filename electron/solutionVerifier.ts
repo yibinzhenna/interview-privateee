@@ -40,21 +40,95 @@ export interface RunOutput {
   sandboxed?: boolean;
 }
 
-interface Runtime {
-  ext: string;
+interface Step {
   commands: string[];
-  args: (file: string) => string[];
+  args: string[];
+  /** Compile steps get a longer, fixed time limit. */
+  compile?: boolean;
+}
+
+interface Runtime {
+  /** The files to write: the solution and its harness, joined or side by side. */
+  files: (code: string, harness: string) => { name: string; content: string }[];
+  steps: (dir: string, files: string[]) => Step[];
+  /** How the harness reaches the solution; null when it is appended to it. */
+  separateHarness?: string;
+}
+
+const appended = (name: string) => (code: string, harness: string) => [
+  { name, content: harness ? `${code}\n\n${harness}\n` : code }
+];
+const script = (ext: string, commands: string[], flags: string[] = []): Runtime => ({
+  files: appended(`main${ext}`),
+  steps: (dir) => [{ commands, args: [...flags, path.join(dir, `main${ext}`)] }]
+});
+const binary = (dir: string) => path.join(dir, process.platform === "win32" ? "main.exe" : "main");
+
+/** The class a Java harness must define; unlikely to clash with a solution's class. */
+export const JAVA_HARNESS_CLASS = "ExampleCheck";
+
+function javaFileName(code: string): string {
+  const match = code.match(
+    /^\s*public\s+(?:(?:final|abstract|strictfp)\s+)*(?:class|interface|enum|record)\s+([A-Za-z_]\w*)/m
+  );
+  return `${match ? match[1] : "Solution"}.java`;
+}
+
+// Go files must all start with the same package clause.
+function goSource(code: string): string {
+  return /^\s*package\s+\w+/m.test(code)
+    ? code.replace(/^(\s*)package\s+\w+/m, "$1package main")
+    : `package main\n\n${code}`;
 }
 
 const RUNTIMES: Record<string, Runtime> = {
-  python: {
-    ext: ".py",
-    commands: process.platform === "win32" ? ["python", "py"] : ["python3", "python"],
-    args: (file) => ["-I", file]
+  python: script(".py", process.platform === "win32" ? ["python", "py"] : ["python3", "python"], ["-I"]),
+  javascript: script(".js", ["node"]),
+  ruby: script(".rb", ["ruby"]),
+  cpp: {
+    files: appended("main.cpp"),
+    steps: (dir) => [
+      {
+        commands: ["g++", "clang++"],
+        args: ["-std=c++17", "-O1", "-o", binary(dir), path.join(dir, "main.cpp")],
+        compile: true
+      },
+      { commands: [binary(dir)], args: [] }
+    ]
   },
-  javascript: { ext: ".js", commands: ["node"], args: (file) => [file] },
-  ruby: { ext: ".rb", commands: ["ruby"], args: (file) => [file] }
+  java: {
+    files: (code, harness) => [
+      { name: javaFileName(code), content: code },
+      ...(harness ? [{ name: `${JAVA_HARNESS_CLASS}.java`, content: harness }] : [])
+    ],
+    steps: (dir, files) => [
+      { commands: ["javac"], args: ["-nowarn", "-d", dir, ...files], compile: true },
+      { commands: ["java"], args: ["-Xmx512m", "-cp", dir, JAVA_HARNESS_CLASS] }
+    ],
+    separateHarness: `The harness is compiled as a separate file next to the solution, in the same default package. It must be a complete file with its own imports and exactly one top-level class, "public class ${JAVA_HARNESS_CLASS}", holding the main method.`
+  },
+  golang: {
+    files: (code, harness) => [
+      { name: "solution.go", content: goSource(code) },
+      ...(harness ? [{ name: "harness.go", content: goSource(harness) }] : [])
+    ],
+    steps: (dir, files) => [
+      { commands: ["go"], args: ["build", "-o", binary(dir), ...files], compile: true },
+      { commands: [binary(dir)], args: [] }
+    ],
+    separateHarness: "The harness is compiled as a separate file in the same package main as the solution. It must be a complete file that starts with \"package main\", has its own imports, and defines func main()."
+  }
 };
+
+/** The sentence telling the model where its harness goes for this language. */
+export function harnessPlacement(language: string): string {
+  const separate = RUNTIMES[language]?.separateHarness;
+  if (separate) return `${separate} Do not repeat or redefine the solution.`;
+  const main = language === "cpp" ? " It must define int main()." : "";
+  return `The harness is appended to the end of the solution file and run as one program, so do not repeat or redefine the solution.${main}`;
+}
+
+const COMPILE_TIMEOUT_MS = 60000;
 
 export function isVerifiableLanguage(language: string): boolean {
   return Object.prototype.hasOwnProperty.call(RUNTIMES, language);
@@ -86,7 +160,7 @@ export function buildHarnessPrompt(
   language: string,
   code: string
 ): string {
-  return `Write a test harness in ${language} for the solution below. The harness is appended to the end of the solution file and run as one program, so do not repeat or redefine the solution.
+  return `Write a test harness in ${language} for the solution below. ${harnessPlacement(language)}
 
 PROBLEM STATEMENT:
 ${problemInfo.problem_statement}
@@ -182,7 +256,12 @@ function execOnce(
           SystemRoot: process.env.SystemRoot || "",
           TEMP: cwd,
           TMP: cwd,
-          TMPDIR: cwd
+          TMPDIR: cwd,
+          // The Go compiler needs a writable cache and must not download anything.
+          GOCACHE: path.join(cwd, ".gocache"),
+          GOPATH: path.join(cwd, ".gopath"),
+          GOTOOLCHAIN: "local",
+          GOFLAGS: "-mod=mod"
         },
         timeout: timeoutMs,
         maxBuffer: 1024 * 1024,
@@ -220,30 +299,41 @@ async function onPath(command: string): Promise<boolean> {
 export async function runProgram(
   language: string,
   source: string,
-  options: { timeoutMs?: number; signal?: AbortSignal } = {}
+  options: { timeoutMs?: number; signal?: AbortSignal; harness?: string } = {}
 ): Promise<RunOutput | null> {
   const runtime = RUNTIMES[language];
   if (!runtime) return null;
 
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "solution-check-"));
   try {
-    const file = path.join(dir, `main${runtime.ext}`);
-    await fs.promises.writeFile(file, source, "utf8");
-    const sandbox = await detectSandbox();
-    for (const name of runtime.commands) {
-      const { command, args } = wrapCommand(sandbox, name, runtime.args(file), dir);
-      // The sandbox tool itself always exists, so look the runtime up first.
-      if (sandbox !== "none" && !(await onPath(name))) continue;
-      const result = await execOnce(
-        command,
-        args,
-        dir,
-        options.timeoutMs ?? 10000,
-        options.signal
-      );
-      if (!result.missing) return { ...result, sandboxed: sandbox !== "none" };
+    const files: string[] = [];
+    for (const { name, content } of runtime.files(source, options.harness ?? "")) {
+      files.push(path.join(dir, name));
+      await fs.promises.writeFile(path.join(dir, name), content, "utf8");
     }
-    return null;
+    const sandbox = await detectSandbox();
+    let last: RunOutput | null = null;
+    for (const step of runtime.steps(dir, files)) {
+      last = null;
+      for (const name of step.commands) {
+        const { command, args } = wrapCommand(sandbox, name, step.args, dir);
+        // The sandbox tool itself always exists, so look the runtime up first.
+        if (sandbox !== "none" && !path.isAbsolute(name) && !(await onPath(name))) continue;
+        const { missing, ...result } = await execOnce(
+          command,
+          args,
+          dir,
+          step.compile ? COMPILE_TIMEOUT_MS : (options.timeoutMs ?? 10000),
+          options.signal
+        );
+        if (missing) continue;
+        last = { ...result, sandboxed: sandbox !== "none" };
+        break;
+      }
+      // Stop at a missing tool or a failed compile; its output is the result.
+      if (!last || last.exitCode !== 0 || last.timedOut) return last;
+    }
+    return last;
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
@@ -340,7 +430,8 @@ export async function verifyAndRepair(
   for (let repairs = 0; repairs <= maxRepairs; repairs++) {
     if (signal?.aborted) throw new Error("Processing was canceled by the user.");
 
-    const output = await run(language, `${solution.code}\n\n${harness}\n`, {
+    const output = await run(language, solution.code, {
+      harness,
       timeoutMs: options.timeoutMs,
       signal
     });
