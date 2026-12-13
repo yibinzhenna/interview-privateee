@@ -13,6 +13,7 @@ import {
   getMissingKeyError,
   isOpenAICompatibleProvider,
   isValidApiKeyFormatForProvider,
+  isModelListResponse,
   isValidProvider,
   normalizeBaseUrl,
   resolveApiKey,
@@ -316,6 +317,19 @@ export class ConfigHelper extends EventEmitter {
       const client = new OpenAI(
         createOpenAIClientOptions(provider, apiKey, baseURL ? { baseURL } : {})
       );
+      if (PROVIDER_CONFIGS[provider].userDefinedEndpoint) {
+        // Any web page answers 200; require an actual model list.
+        const response = await client.models.list().asResponse();
+        const body: unknown = await response.json().catch(() => null);
+        if (!isModelListResponse(body)) {
+          return {
+            valid: false,
+            error:
+              "That URL answered, but not like an OpenAI-compatible API. Check that the base URL ends in /v1."
+          };
+        }
+        return { valid: true };
+      }
       await client.models.list();
       return { valid: true };
     } catch (error: unknown) {

@@ -8,6 +8,7 @@ import {
   getModelsForStage,
   isOpenAICompatibleProvider,
   isValidApiKeyFormatForProvider,
+  isModelListResponse,
   normalizeBaseUrl,
   resolveApiKey,
   resolveBaseUrl,
@@ -116,4 +117,12 @@ test("custom provider errors point at the server and the model name", () => {
     formatOpenAICompatibleError({ message: "Connection error." }, "openai"),
     /model server/
   );
+});
+
+test("isModelListResponse accepts model lists and rejects web pages and other JSON", () => {
+  assert.equal(isModelListResponse({ object: "list", data: [{ id: "llava" }] }), true);
+  assert.equal(isModelListResponse({ data: [] }), true);
+  assert.equal(isModelListResponse(null), false);
+  assert.equal(isModelListResponse("<html></html>"), false);
+  assert.equal(isModelListResponse({ status: "ok" }), false);
 });

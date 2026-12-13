@@ -285,6 +285,15 @@ export function normalizeBaseUrl(value: unknown): string {
   }
 }
 
+/** True when the body of GET /models looks like an OpenAI-compatible model list. */
+export function isModelListResponse(body: unknown): boolean {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    Array.isArray((body as { data?: unknown }).data)
+  );
+}
+
 export function resolveBaseUrl(
   provider: APIProvider,
   customBaseUrl?: string
