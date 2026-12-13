@@ -121,6 +121,30 @@ test("parseModeSolutionResponse copes with a missing fence and missing sections"
   assert.deepEqual(bare?.thoughts, []);
 });
 
+test("parseModeSolutionResponse keeps a note whose sentence starts like another heading", () => {
+  const parsed = parseModeSolutionResponse(
+    "sql",
+    [
+      "Query:",
+      "```sql",
+      "SELECT 1;",
+      "```",
+      "How it works:",
+      "- One row.",
+      "Performance and indexes:",
+      "Constant time.",
+      "Edge cases matter little here, so no index is needed.",
+      "### Edge cases",
+      "None."
+    ].join("\n")
+  );
+  assert.equal(
+    parsed?.time_complexity,
+    "Constant time.\nEdge cases matter little here, so no index is needed."
+  );
+  assert.equal(parsed?.space_complexity, "None.");
+});
+
 test("history files a non-coding question under the given topic", () => {
   const entry = createEntry(question, "sql", "SELECT 1", 1, ["sql"]);
   assert.deepEqual(entry?.topics, ["sql"]);

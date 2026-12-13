@@ -171,10 +171,13 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Text under `heading`, up to the next of `headings` or the end. */
+/**
+ * Text under `heading`, up to the next of `headings` or the end. A heading needs a colon
+ * or its own line, so a sentence that merely starts with a heading's words is not one.
+ */
 function sectionText(content: string, heading: string, headings: string[]): string {
   const marker = (title: string) =>
-    `(?:^|\\n)[ \\t]*(?:\\d+[.)][ \\t]*)?[#*_ \\t]*${escapeRegExp(title)}[*_ \\t]*:?[*_ \\t]*`;
+    `(?:^|\\n)[ \\t]*(?:\\d+[.)][ \\t]*)?[#*_ \\t]*${escapeRegExp(title)}[*_ \\t]*(?::[*_ \\t]*|(?=\\n|$))`;
   const start = content.match(new RegExp(marker(heading), "i"));
   if (!start || start.index === undefined) return "";
   const rest = content.slice(start.index + start[0].length);
