@@ -212,3 +212,19 @@ test("a repair replaces the explanation and complexity along with the code", asy
   assert.ok(result.solution.time_complexity.startsWith("O(n)"));
   assert.ok(result.solution.space_complexity.startsWith("O(n)"));
 });
+
+test("nested array examples reach the model with their structure intact", async () => {
+  const model = fakeModel(GOOD);
+  await verifyAndRepair({
+    problemInfo: {
+      problem_statement: "Add pairs.",
+      example_input: [[1, 2], [5, 7]] as unknown as string,
+      example_output: [3, 12] as unknown as string
+    },
+    language: "javascript",
+    solution: solution(GOOD),
+    complete: model.complete
+  });
+  assert.ok(model.prompts[0].includes("[[1,2],[5,7]]"));
+  assert.ok(model.prompts[0].includes("[3,12]"));
+});

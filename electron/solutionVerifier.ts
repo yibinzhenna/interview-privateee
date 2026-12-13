@@ -56,12 +56,16 @@ export function isVerifiableLanguage(language: string): boolean {
   return Object.prototype.hasOwnProperty.call(RUNTIMES, language);
 }
 
+// Extraction JSON is not validated, so example values may be numbers or arrays.
+export function exampleText(value: unknown): string {
+  if (value == null) return "";
+  return typeof value === "string" ? value : JSON.stringify(value);
+}
+
 export function hasExamples(problemInfo: ProblemInfo): boolean {
-  // Extraction JSON is not validated, so the values may be numbers or arrays.
-  const text = (value: unknown) =>
-    value == null ? "" : typeof value === "string" ? value : JSON.stringify(value);
   return Boolean(
-    text(problemInfo.example_input).trim() && text(problemInfo.example_output).trim()
+    exampleText(problemInfo.example_input).trim() &&
+      exampleText(problemInfo.example_output).trim()
   );
 }
 
@@ -271,7 +275,12 @@ function summarize(
 export async function verifyAndRepair(
   options: VerifyOptions
 ): Promise<{ solution: FormattedSolution; verification: VerificationResult }> {
-  const { problemInfo, language, complete, signal } = options;
+  const { language, complete, signal } = options;
+  const problemInfo: ProblemInfo = {
+    ...options.problemInfo,
+    example_input: exampleText(options.problemInfo.example_input),
+    example_output: exampleText(options.problemInfo.example_output)
+  };
   const run = options.run ?? runProgram;
   const maxRepairs = options.maxRepairs ?? 2;
   const empty = { passed: 0, total: 0, repairs: 0, examples: [] };
