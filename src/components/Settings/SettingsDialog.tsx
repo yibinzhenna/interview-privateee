@@ -624,7 +624,9 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
               <span className="block text-xs text-white/60">
                 Runs the generated Python, JavaScript, or Ruby code on this
                 computer against the problem's examples and repairs it if one
-                fails. Uses one to three extra model calls.
+                fails. Uses one to three extra model calls. On macOS, and on
+                Linux with bubblewrap installed, the code runs with no network
+                and cannot change your files; on Windows it is not sandboxed.
               </span>
             </span>
           </label>
