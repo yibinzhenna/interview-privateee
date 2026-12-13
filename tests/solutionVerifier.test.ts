@@ -182,3 +182,15 @@ test("a run that hangs after a passing example is not reported as passed", async
   assert.equal(result.verification.passed, 1);
   assert.ok(result.verification.message?.includes("timed out"));
 });
+
+test("code that reads stdin gets EOF instead of blocking", async () => {
+  const started = Date.now();
+  const output = await runProgram(
+    "javascript",
+    "const data = require('fs').readFileSync(0, 'utf8'); console.log('len=' + data.length);",
+    { timeoutMs: 5000 }
+  );
+  assert.equal(output?.stdout.trim(), "len=0");
+  assert.equal(output?.timedOut, false);
+  assert.ok(Date.now() - started < 4000);
+});

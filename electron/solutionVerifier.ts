@@ -95,6 +95,7 @@ Rules:
 - For each example print exactly one line: "EXAMPLE <n> PASS" or "EXAMPLE <n> FAIL expected=<expected> actual=<actual>", numbering from 1.
 - Catch exceptions per example and report them as FAIL with the exception text as actual.
 - Use only the standard library. Do not read files, use the network, or read stdin.
+- If the solution is a standalone program that reads its input from stdin, the harness must replace stdin with each example's input and capture stdout before invoking the program's entry point.
 - Return only the harness code in one fenced code block.`;
 }
 
@@ -152,7 +153,7 @@ function execOnce(
   signal?: AbortSignal
 ): Promise<RunOutput & { missing: boolean }> {
   return new Promise((resolve) => {
-    execFile(
+    const child = execFile(
       command,
       args,
       {
@@ -181,6 +182,8 @@ function execOnce(
         });
       }
     );
+    // Give stdin an immediate EOF so code that reads it cannot block the run.
+    child.stdin?.end();
   });
 }
 
