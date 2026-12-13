@@ -37,6 +37,8 @@ const QuestionBox = () => {
   const timeoutRef = useRef<number | null>(null)
   const mountedRef = useRef(true)
   const startingRef = useRef(false)
+  // Bumped by a reset, so a recording or transcript from before it is dropped.
+  const sessionRef = useRef(0)
 
   const setQuestion = (value: string) => {
     draft = value
@@ -51,18 +53,25 @@ const QuestionBox = () => {
 
   useEffect(() => {
     mountedRef.current = true
+    const removeResetListener = window.electronAPI.onResetView(() => {
+      sessionRef.current += 1
+      stopRecording()
+      setQuestion("")
+      setError(null)
+    })
     return () => {
       mountedRef.current = false
+      removeResetListener()
       stopRecording()
     }
   }, [])
 
-  const transcribe = async (chunks: Blob[], mimeType: string) => {
+  const transcribe = async (chunks: Blob[], mimeType: string, session: number) => {
     setBusy("transcribing")
     try {
       const wav = await toWav(new Blob(chunks, { type: mimeType }))
       const result = await window.electronAPI.transcribeAudio(wav)
-      if (!mountedRef.current) return
+      if (!mountedRef.current || session !== sessionRef.current) return
       if (result.success) {
         // Dictation adds to what is already typed, so a question can be spoken in parts.
         setQuestion(
@@ -72,7 +81,9 @@ const QuestionBox = () => {
         setError(result.error)
       }
     } catch {
-      if (mountedRef.current) setError("Could not read the recording. Try again.")
+      if (mountedRef.current && session === sessionRef.current) {
+        setError("Could not read the recording. Try again.")
+      }
     } finally {
       if (mountedRef.current) setBusy(null)
     }
@@ -82,6 +93,7 @@ const QuestionBox = () => {
     // The permission prompt can stay open; a second click must not open a second stream.
     if (startingRef.current || recorderRef.current) return
     startingRef.current = true
+    const session = sessionRef.current
     setError(null)
     let stream: MediaStream
     try {
@@ -93,7 +105,7 @@ const QuestionBox = () => {
       startingRef.current = false
     }
     const release = () => stream.getTracks().forEach((track) => track.stop())
-    if (!mountedRef.current) {
+    if (!mountedRef.current || session !== sessionRef.current) {
       release()
       return
     }
@@ -108,7 +120,7 @@ const QuestionBox = () => {
         recorderRef.current = null
         if (!mountedRef.current) return
         setRecording(false)
-        void transcribe(chunks, recorder.mimeType)
+        if (session === sessionRef.current) void transcribe(chunks, recorder.mimeType, session)
       }
       recorderRef.current = recorder
       recorder.start()
