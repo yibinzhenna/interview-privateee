@@ -225,8 +225,7 @@ async function inParallel<T, R>(items: T[], width: number, work: (item: T) => Pr
 }
 
 async function main(): Promise<void> {
-  const concurrencyAt = process.argv.indexOf("--concurrency");
-  const width = concurrencyAt === -1 ? 4 : Number(process.argv[concurrencyAt + 1]);
+  const width = process.argv.includes("--concurrency") ? Number(option("concurrency")) : 4;
   if (!Number.isInteger(width) || width <= 0) {
     console.error("--concurrency must be a positive integer.");
     process.exitCode = 1;
