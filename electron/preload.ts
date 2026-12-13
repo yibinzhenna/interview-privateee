@@ -181,6 +181,7 @@ const electronAPI = {
     model?: string
     language?: string
     opacity?: number
+    verifySolutions?: boolean
   }) => ipcRenderer.invoke("update-config", config),
   onShowSettings: (callback: () => void) => {
     const subscription = () => callback()

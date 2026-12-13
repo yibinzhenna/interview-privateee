@@ -1,0 +1,338 @@
+// Runs a generated solution against the problem's examples on the local machine
+// and asks the model to repair it when an example fails.
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { FormattedSolution, ProblemInfo } from "./openaiRequestBuilder";
+
+export type VerificationStatus =
+  | "passed"
+  | "failed"
+  | "error"
+  | "unsupported"
+  | "no-examples";
+
+export interface ExampleResult {
+  index: number;
+  passed: boolean;
+  detail?: string;
+}
+
+export interface VerificationResult {
+  status: VerificationStatus;
+  passed: number;
+  total: number;
+  repairs: number;
+  examples: ExampleResult[];
+  message?: string;
+}
+
+export interface RunOutput {
+  stdout: string;
+  stderr: string;
+  timedOut: boolean;
+  exitCode: number | null;
+}
+
+interface Runtime {
+  ext: string;
+  commands: string[];
+  args: (file: string) => string[];
+}
+
+const RUNTIMES: Record<string, Runtime> = {
+  python: {
+    ext: ".py",
+    commands: process.platform === "win32" ? ["python", "py"] : ["python3", "python"],
+    args: (file) => ["-I", file]
+  },
+  javascript: { ext: ".js", commands: ["node"], args: (file) => [file] },
+  ruby: { ext: ".rb", commands: ["ruby"], args: (file) => [file] }
+};
+
+export function isVerifiableLanguage(language: string): boolean {
+  return Object.prototype.hasOwnProperty.call(RUNTIMES, language);
+}
+
+export function hasExamples(problemInfo: ProblemInfo): boolean {
+  return Boolean(
+    problemInfo.example_input?.trim() && problemInfo.example_output?.trim()
+  );
+}
+
+export function extractCodeBlock(content: string): string {
+  const match = content.match(/```(?:[\w+#-]*)[ \t]*\r?\n([\s\S]*?)```/);
+  return (match ? match[1] : content).trim();
+}
+
+export function buildHarnessPrompt(
+  problemInfo: ProblemInfo,
+  language: string,
+  code: string
+): string {
+  return `Write a test harness in ${language} for the solution below. The harness is appended to the end of the solution file and run as one program, so do not repeat or redefine the solution.
+
+PROBLEM STATEMENT:
+${problemInfo.problem_statement}
+
+EXAMPLE INPUT:
+${problemInfo.example_input}
+
+EXAMPLE OUTPUT:
+${problemInfo.example_output}
+
+SOLUTION:
+\`\`\`${language}
+${code}
+\`\`\`
+
+Rules:
+- Test only the examples given above, with the expected values copied from the problem. Do not invent test cases.
+- For each example print exactly one line: "EXAMPLE <n> PASS" or "EXAMPLE <n> FAIL expected=<expected> actual=<actual>", numbering from 1.
+- Catch exceptions per example and report them as FAIL with the exception text as actual.
+- Use only the standard library. Do not read files, use the network, or read stdin.
+- Return only the harness code in one fenced code block.`;
+}
+
+export function buildRepairPrompt(
+  problemInfo: ProblemInfo,
+  language: string,
+  code: string,
+  failureReport: string
+): string {
+  return `This ${language} solution fails the problem's own examples. Fix it.
+
+PROBLEM STATEMENT:
+${problemInfo.problem_statement}
+
+CONSTRAINTS:
+${problemInfo.constraints || "No specific constraints provided."}
+
+EXAMPLE INPUT:
+${problemInfo.example_input}
+
+EXAMPLE OUTPUT:
+${problemInfo.example_output}
+
+CURRENT SOLUTION:
+\`\`\`${language}
+${code}
+\`\`\`
+
+TEST RUN OUTPUT:
+${failureReport}
+
+Keep the same function, class, and method names and signatures so the existing tests still call it. Return only the corrected solution in one fenced code block.`;
+}
+
+export function parseVerificationOutput(stdout: string): ExampleResult[] {
+  const byIndex = new Map<number, ExampleResult>();
+  for (const line of stdout.split(/\r?\n/)) {
+    const match = line.trim().match(/^EXAMPLE\s+(\d+)\s+(PASS|FAIL)\b\s*(.*)$/);
+    if (!match) continue;
+    const index = Number(match[1]);
+    byIndex.set(index, {
+      index,
+      passed: match[2] === "PASS",
+      detail: match[3] ? match[3].slice(0, 300) : undefined
+    });
+  }
+  return [...byIndex.values()].sort((a, b) => a.index - b.index);
+}
+
+function execOnce(
+  command: string,
+  args: string[],
+  cwd: string,
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<RunOutput & { missing: boolean }> {
+  return new Promise((resolve) => {
+    execFile(
+      command,
+      args,
+      {
+        cwd,
+        // Keep API keys and other secrets out of the child process.
+        env: {
+          PATH: process.env.PATH || "",
+          SystemRoot: process.env.SystemRoot || "",
+          TEMP: cwd,
+          TMP: cwd,
+          TMPDIR: cwd
+        },
+        timeout: timeoutMs,
+        maxBuffer: 1024 * 1024,
+        windowsHide: true,
+        signal
+      },
+      (error, stdout, stderr) => {
+        const err = error as (Error & { code?: string | number; killed?: boolean }) | null;
+        resolve({
+          stdout: String(stdout),
+          stderr: String(stderr),
+          timedOut: Boolean(err?.killed),
+          exitCode: err ? (typeof err.code === "number" ? err.code : null) : 0,
+          missing: err?.code === "ENOENT"
+        });
+      }
+    );
+  });
+}
+
+export async function runProgram(
+  language: string,
+  source: string,
+  options: { timeoutMs?: number; signal?: AbortSignal } = {}
+): Promise<RunOutput | null> {
+  const runtime = RUNTIMES[language];
+  if (!runtime) return null;
+
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "solution-check-"));
+  try {
+    const file = path.join(dir, `main${runtime.ext}`);
+    await fs.promises.writeFile(file, source, "utf8");
+    for (const command of runtime.commands) {
+      const result = await execOnce(
+        command,
+        runtime.args(file),
+        dir,
+        options.timeoutMs ?? 10000,
+        options.signal
+      );
+      if (!result.missing) return result;
+    }
+    return null;
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+export interface VerifyOptions {
+  problemInfo: ProblemInfo;
+  language: string;
+  solution: FormattedSolution;
+  complete: (prompt: string) => Promise<string>;
+  run?: typeof runProgram;
+  maxRepairs?: number;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  onStatus?: (message: string) => void;
+}
+
+function summarize(
+  examples: ExampleResult[],
+  output: RunOutput,
+  repairs: number
+): VerificationResult {
+  const passed = examples.filter((example) => example.passed).length;
+  if (examples.length === 0) {
+    return {
+      status: "error",
+      passed: 0,
+      total: 0,
+      repairs,
+      examples,
+      message: output.timedOut
+        ? "The solution timed out on the examples."
+        : (output.stderr.trim().split(/\r?\n/).pop() || "The test run produced no results.").slice(0, 300)
+    };
+  }
+  return {
+    status: passed === examples.length ? "passed" : "failed",
+    passed,
+    total: examples.length,
+    repairs,
+    examples
+  };
+}
+
+export async function verifyAndRepair(
+  options: VerifyOptions
+): Promise<{ solution: FormattedSolution; verification: VerificationResult }> {
+  const { problemInfo, language, complete, signal } = options;
+  const run = options.run ?? runProgram;
+  const maxRepairs = options.maxRepairs ?? 2;
+  const empty = { passed: 0, total: 0, repairs: 0, examples: [] };
+  let solution = options.solution;
+
+  if (!isVerifiableLanguage(language)) {
+    return {
+      solution,
+      verification: {
+        ...empty,
+        status: "unsupported",
+        message: `Local checking is not available for ${language} yet.`
+      }
+    };
+  }
+  if (!hasExamples(problemInfo)) {
+    return {
+      solution,
+      verification: {
+        ...empty,
+        status: "no-examples",
+        message: "No examples were found in the problem to check against."
+      }
+    };
+  }
+
+  options.onStatus?.("Checking the solution against the examples...");
+  const harness = extractCodeBlock(
+    await complete(buildHarnessPrompt(problemInfo, language, solution.code))
+  );
+
+  let verification: VerificationResult = { ...empty, status: "error" };
+  let firstVerification: VerificationResult | null = null;
+  for (let repairs = 0; repairs <= maxRepairs; repairs++) {
+    if (signal?.aborted) throw new Error("Processing was canceled by the user.");
+
+    const output = await run(language, `${solution.code}\n\n${harness}\n`, {
+      timeoutMs: options.timeoutMs,
+      signal
+    });
+    if (!output) {
+      return {
+        solution: options.solution,
+        verification: {
+          ...empty,
+          status: "unsupported",
+          message: `No ${language} runtime was found on this machine.`
+        }
+      };
+    }
+
+    verification = summarize(parseVerificationOutput(output.stdout), output, repairs);
+    firstVerification ??= verification;
+    if (verification.status === "passed" || repairs === maxRepairs) break;
+
+    options.onStatus?.(
+      `An example failed. Repairing the solution (attempt ${repairs + 1} of ${maxRepairs})...`
+    );
+    const report = [output.stdout.trim(), output.stderr.trim()]
+      .filter(Boolean)
+      .join("\n")
+      .slice(-3000) || (output.timedOut ? "Timed out." : "No output.");
+    const repaired = extractCodeBlock(
+      await complete(buildRepairPrompt(problemInfo, language, solution.code, report))
+    );
+    if (!repaired || repaired === solution.code) break;
+    solution = { ...solution, code: repaired };
+  }
+
+  // Never replace the original with a repair that is still wrong.
+  if (verification.status !== "passed" && solution !== options.solution) {
+    solution = options.solution;
+    verification = { ...(firstVerification ?? verification), repairs: verification.repairs };
+  } else if (verification.repairs > 0) {
+    solution = {
+      ...solution,
+      thoughts: [
+        ...solution.thoughts,
+        `The first version failed an example and was corrected (${verification.repairs} repair${verification.repairs > 1 ? "s" : ""}).`
+      ]
+    };
+  }
+  return { solution, verification };
+}

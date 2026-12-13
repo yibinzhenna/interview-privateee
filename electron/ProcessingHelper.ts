@@ -25,6 +25,8 @@ import {
   parseSinglePassResponse,
   parseSolutionResponse
 } from "./openaiRequestBuilder"
+import { verifyAndRepair } from "./solutionVerifier"
+import type { FormattedSolution, ProblemInfo } from "./openaiRequestBuilder"
 
 // Interface for Gemini API requests
 interface GeminiMessage {
@@ -516,7 +518,16 @@ export class ProcessingHelper {
                 progress: 100
               });
             }
-            return { success: true, data: parsedSinglePass.solution };
+            const verifiedSinglePass = await this.verifySolution(
+              parsedSinglePass.solution,
+              parsedSinglePass.problemInfo,
+              language,
+              signal
+            );
+            if (signal.aborted) {
+              return { success: false, error: "Processing was canceled by the user." };
+            }
+            return { success: true, data: verifiedSinglePass };
           }
         }
 
@@ -741,6 +752,73 @@ export class ProcessingHelper {
     }
   }
 
+  private async completeText(prompt: string, signal: AbortSignal): Promise<string> {
+    const config = configHelper.loadConfig();
+    if (isOpenAICompatibleProvider(config.apiProvider)) {
+      if (!this.openaiClient) throw new Error(getMissingKeyError(config.apiProvider));
+      const request = buildSolutionRequest({
+        provider: config.apiProvider,
+        model: config.solutionModel,
+        problemInfo: { problem_statement: "" },
+        language: ""
+      });
+      const response = await this.openaiClient.chat.completions.create(
+        { ...request, messages: [{ role: "user", content: prompt }] },
+        { signal }
+      );
+      return response.choices[0]?.message?.content || "";
+    }
+    if (config.apiProvider === "gemini") {
+      if (!this.geminiApiKey) throw new Error("Gemini API key not configured.");
+      const response = await axios.default.post(
+        `https://generativelanguage.googleapis.com/v1beta/models/${config.solutionModel || "gemini-2.0-flash"}:generateContent?key=${this.geminiApiKey}`,
+        {
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 4000 }
+        },
+        { signal }
+      );
+      return (response.data as GeminiResponse).candidates?.[0]?.content.parts[0].text || "";
+    }
+    if (!this.anthropicClient) throw new Error("Anthropic API key not configured.");
+    const response = await this.anthropicClient.messages.create(
+      {
+        model: config.solutionModel || "claude-3-7-sonnet-20250219",
+        max_tokens: 4000,
+        temperature: 0.2,
+        messages: [{ role: "user", content: prompt }]
+      },
+      { signal }
+    );
+    return (response.content[0] as { type: "text"; text: string }).text;
+  }
+
+  private async verifySolution<T extends FormattedSolution>(
+    solution: T,
+    problemInfo: ProblemInfo,
+    language: string,
+    signal: AbortSignal
+  ) {
+    if (!configHelper.loadConfig().verifySolutions) return solution;
+    const mainWindow = this.deps.getMainWindow();
+    try {
+      const result = await verifyAndRepair({
+        problemInfo,
+        language,
+        solution,
+        signal,
+        complete: (prompt) => this.completeText(prompt, signal),
+        onStatus: (message) =>
+          mainWindow?.webContents.send("processing-status", { message, progress: 90 })
+      });
+      return { ...solution, ...result.solution, verification: result.verification };
+    } catch (error) {
+      if (signal.aborted) throw error;
+      console.error("Solution verification failed:", error);
+      return solution;
+    }
+  }
+
   private async generateSolutionsHelper(signal: AbortSignal) {
     try {
       const problemInfo = this.deps.getProblemInfo();
@@ -926,7 +1004,15 @@ export class ProcessingHelper {
         };
       }
 
-      const formattedResponse = parseSolutionResponse(responseContent);
+      const formattedResponse = await this.verifySolution(
+        parseSolutionResponse(responseContent),
+        problemInfo,
+        language,
+        signal
+      );
+      if (signal.aborted) {
+        return { success: false, error: "Processing was canceled by the user." };
+      }
 
       return { success: true, data: formattedResponse };
     } catch (error: any) {

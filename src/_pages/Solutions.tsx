@@ -102,6 +102,50 @@ const SolutionSection = ({
   )
 }
 
+export interface SolutionVerification {
+  status: "passed" | "failed" | "error" | "unsupported" | "no-examples"
+  passed: number
+  total: number
+  repairs: number
+  examples: { index: number; passed: boolean; detail?: string }[]
+  message?: string
+}
+
+export const VerificationBadge = ({
+  verification
+}: {
+  verification: SolutionVerification | null
+}) => {
+  if (!verification) return null
+  const { status, passed, total, repairs, examples, message } = verification
+  const tone =
+    status === "passed"
+      ? "bg-green-500/15 text-green-300 border-green-500/30"
+      : status === "failed" || status === "error"
+        ? "bg-red-500/15 text-red-300 border-red-500/30"
+        : "bg-white/5 text-white/60 border-white/10"
+  const label =
+    status === "passed"
+      ? `Passed ${passed}/${total} examples${repairs > 0 ? " after auto-repair" : ""}`
+      : status === "failed"
+        ? `Failed ${total - passed}/${total} examples`
+        : status === "error"
+          ? "Could not run the examples"
+          : "Not checked"
+  const failures = examples.filter((example) => !example.passed)
+  return (
+    <div className={`rounded-md border px-3 py-2 text-[13px] ${tone}`}>
+      <div className="font-medium">{label}</div>
+      {message && <div className="text-xs opacity-80 mt-0.5">{message}</div>}
+      {failures.map((example) => (
+        <div key={example.index} className="text-xs opacity-80 mt-0.5 font-mono break-all">
+          Example {example.index}: {example.detail || "failed"}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export const ComplexitySection = ({
   timeComplexity,
   spaceComplexity,
@@ -181,6 +225,8 @@ const Solutions: React.FC<SolutionsProps> = ({
   const [problemStatementData, setProblemStatementData] =
     useState<ProblemStatementData | null>(null)
   const [solutionData, setSolutionData] = useState<string | null>(null)
+  const [verificationData, setVerificationData] =
+    useState<SolutionVerification | null>(null)
   const [thoughtsData, setThoughtsData] = useState<string[] | null>(null)
   const [timeComplexityData, setTimeComplexityData] = useState<string | null>(
     null
@@ -330,11 +376,13 @@ const Solutions: React.FC<SolutionsProps> = ({
           code: data.code,
           thoughts: data.thoughts,
           time_complexity: data.time_complexity,
-          space_complexity: data.space_complexity
+          space_complexity: data.space_complexity,
+          verification: data.verification
         }
 
         queryClient.setQueryData(["solution"], solutionData)
         setSolutionData(solutionData.code || null)
+        setVerificationData(solutionData.verification || null)
         setThoughtsData(solutionData.thoughts || null)
         setTimeComplexityData(solutionData.time_complexity || null)
         setSpaceComplexityData(solutionData.space_complexity || null)
@@ -413,9 +461,11 @@ const Solutions: React.FC<SolutionsProps> = ({
           thoughts: string[]
           time_complexity: string
           space_complexity: string
+          verification?: SolutionVerification
         } | null
 
         setSolutionData(solution?.code ?? null)
+        setVerificationData(solution?.verification ?? null)
         setThoughtsData(solution?.thoughts ?? null)
         setTimeComplexityData(solution?.time_complexity ?? null)
         setSpaceComplexityData(solution?.space_complexity ?? null)
@@ -539,6 +589,8 @@ const Solutions: React.FC<SolutionsProps> = ({
                       }
                       isLoading={!thoughtsData}
                     />
+
+                    <VerificationBadge verification={verificationData} />
 
                     <SolutionSection
                       title="Solution"

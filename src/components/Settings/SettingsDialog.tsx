@@ -80,6 +80,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
   );
   const [envApiKeys, setEnvApiKeys] =
     useState<Record<APIProvider, boolean>>(emptyEnvKeyStatus);
+  const [verifySolutions, setVerifySolutions] = useState(true);
   const [keyError, setKeyError] = useState<string | null>(null);
   const [isTestingKey, setIsTestingKey] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -119,6 +120,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
           setExtractionModel(config.extractionModel || defaults.extraction);
           setSolutionModel(config.solutionModel || defaults.solution);
           setDebuggingModel(config.debuggingModel || defaults.debugging);
+          setVerifySolutions(config.verifySolutions !== false);
           setEnvApiKeys(config.envApiKeys || emptyEnvKeyStatus);
         })
         .catch((error: unknown) => {
@@ -213,6 +215,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
         extractionModel,
         solutionModel,
         debuggingModel,
+        verifySolutions,
       });
 
       if (result) {
@@ -481,6 +484,24 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
               );
             })}
           </div>
+          <label className="flex items-start gap-2 mt-4 cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={verifySolutions}
+              onChange={(e) => setVerifySolutions(e.target.checked)}
+            />
+            <span>
+              <span className="block text-sm font-medium text-white">
+                Check solutions against the examples
+              </span>
+              <span className="block text-xs text-white/60">
+                Runs the generated Python, JavaScript, or Ruby code on this
+                computer against the problem's examples and repairs it if one
+                fails. Uses one to three extra model calls.
+              </span>
+            </span>
+          </label>
         </div>
         <DialogFooter className="flex justify-between sm:justify-between">
           <Button

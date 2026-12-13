@@ -52,6 +52,7 @@ export interface ElectronAPI {
     debuggingModel: string
     language?: string
     opacity?: number
+    verifySolutions?: boolean
     apiKeySource?: "settings" | "env" | "none"
     envApiKeys?: Record<"openai" | "gemini" | "anthropic" | "deepseek", boolean>
   }>
@@ -64,6 +65,7 @@ export interface ElectronAPI {
     model?: string
     language?: string
     opacity?: number
+    verifySolutions?: boolean
   }) => Promise<unknown>
   checkApiKey: () => Promise<boolean>
   validateApiKey: (

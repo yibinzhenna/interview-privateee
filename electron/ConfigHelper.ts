@@ -30,6 +30,7 @@ export interface Config {
   debuggingModel: string;
   language: string;
   opacity: number;
+  verifySolutions: boolean;
 }
 
 export class ConfigHelper extends EventEmitter {
@@ -41,7 +42,8 @@ export class ConfigHelper extends EventEmitter {
     solutionModel: PROVIDER_CONFIGS.gemini.defaultModels.solution,
     debuggingModel: PROVIDER_CONFIGS.gemini.defaultModels.debugging,
     language: "python",
-    opacity: 1.0
+    opacity: 1.0,
+    verifySolutions: true
   };
 
   constructor() {
