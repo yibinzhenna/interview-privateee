@@ -70,6 +70,13 @@ test("upsertEntry keeps the review schedule when a problem is solved again and c
   assert.equal(merged[0].reviewCount, 1);
   assert.equal(merged[0].dueAt, reviewed.dueAt);
 
+  const withDetails = upsertEntry([{ ...reviewed, constraints: "n <= 5", example_input: "old" }], {
+    ...again,
+    example_input: "new"
+  });
+  assert.equal(withDetails[0].constraints, "n <= 5");
+  assert.equal(withDetails[0].example_input, "new");
+
   const failing = upsertEntry(merged, entry("Problem A", "broken = 3"), true);
   assert.equal(failing[0].code, "y = 2");
   assert.equal(upsertEntry([], entry("Problem C", "broken = 3"), true)[0].code, "broken = 3");

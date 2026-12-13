@@ -79,7 +79,7 @@ function text(value: unknown): string | undefined {
 const DETAIL_KEYS = ["constraints", "example_input", "example_output"] as const;
 
 /** The constraints and examples that were extracted, as text. Missing ones are left out. */
-function details(problemInfo: ProblemInfo): Partial<Pick<HistoryEntry, (typeof DETAIL_KEYS)[number]>> {
+function details(problemInfo: Pick<ProblemInfo, (typeof DETAIL_KEYS)[number]>): Partial<Pick<HistoryEntry, (typeof DETAIL_KEYS)[number]>> {
   const result: Partial<Pick<HistoryEntry, (typeof DETAIL_KEYS)[number]>> = {};
   for (const key of DETAIL_KEYS) {
     const value = text(problemInfo[key]);
@@ -149,14 +149,11 @@ export function upsertEntry(
     : failedExamples
     ? existing
     : {
-        ...entry,
-        createdAt: existing.createdAt,
-        reviewCount: existing.reviewCount,
-        struggles: existing.struggles,
-        intervalDays: existing.intervalDays,
-        ease: existing.ease,
-        dueAt: existing.dueAt,
-        ...(existing.lastGrade ? { lastGrade: existing.lastGrade } : {})
+        ...existing,
+        ...details(entry),
+        language: entry.language,
+        code: entry.code,
+        topics: entry.topics
       };
   return [merged, ...entries.filter((item) => item.id !== entry.id)].slice(0, MAX_HISTORY_ENTRIES);
 }
