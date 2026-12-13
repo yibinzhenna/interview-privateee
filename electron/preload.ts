@@ -191,6 +191,7 @@ const electronAPI = {
     verifySolutions?: boolean
     coachMode?: boolean
     saveHistory?: boolean
+    questionType?: "coding" | "sql" | "system_design" | "behavioral"
     customBaseUrl?: string
   }) => ipcRenderer.invoke("update-config", config),
   onShowSettings: (callback: () => void) => {

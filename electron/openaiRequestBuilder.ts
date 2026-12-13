@@ -98,6 +98,8 @@ export function buildExtractionRequest(params: {
   model?: string;
   language: string;
   imageDataList: string[];
+  /** Replaces the coding-problem instruction, for other question types. */
+  instruction?: string;
 }): ChatCompletionCreateParamsNonStreaming {
   const model = sanitizeModelForStage(params.model, params.provider, "extraction");
   return {
@@ -106,6 +108,7 @@ export function buildExtractionRequest(params: {
       {
         role: "system",
         content:
+          params.instruction ??
           "You are a coding challenge interpreter. Analyze the screenshot of the coding problem and extract all relevant information. Return the information in JSON format with these fields: problem_statement, constraints, example_input, example_output. Just return the structured JSON without any other text."
       },
       {
@@ -113,7 +116,9 @@ export function buildExtractionRequest(params: {
         content: [
           {
             type: "text",
-            text: `Extract the coding problem details from these screenshots. Return in JSON format. Preferred coding language we gonna use for this problem is ${params.language}.`
+            text: params.instruction
+              ? "Extract the interview question from these screenshots. Return in JSON format."
+              : `Extract the coding problem details from these screenshots. Return in JSON format. Preferred coding language we gonna use for this problem is ${params.language}.`
           },
           ...params.imageDataList.map((data) => ({
             type: "image_url" as const,
@@ -254,9 +259,12 @@ export function buildSolutionRequest(params: {
   model?: string;
   problemInfo: ProblemInfo;
   language: string;
+  /** Replaces the coding prompts, for other question types. */
+  prompt?: { system: string; user: string };
 }): ChatCompletionCreateParamsNonStreaming {
   const model = sanitizeModelForStage(params.model, params.provider, "solution");
-  const promptText = buildSolutionPrompt(params.problemInfo, params.language);
+  const promptText =
+    params.prompt?.user ?? buildSolutionPrompt(params.problemInfo, params.language);
 
   return {
     model,
@@ -264,6 +272,7 @@ export function buildSolutionRequest(params: {
       {
         role: "system",
         content:
+          params.prompt?.system ??
           "You are an expert coding interview assistant. Provide clear, optimal solutions with detailed explanations."
       },
       {

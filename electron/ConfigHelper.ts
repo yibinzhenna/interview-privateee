@@ -25,6 +25,9 @@ import {
   formatOpenAICompatibleError
 } from "./openaiRequestBuilder"
 
+import { sanitizeQuestionType } from "./questionModes"
+import type { QuestionType } from "./questionModes"
+
 export interface Config {
   apiKey: string;
   apiProvider: APIProvider;
@@ -38,6 +41,8 @@ export interface Config {
   coachMode: boolean;
   /** Keep solved problems in a local file for review. */
   saveHistory: boolean;
+  /** What kind of interview question the screenshots show. */
+  questionType: QuestionType;
   /** Base URL for the "custom" provider, e.g. http://localhost:11434/v1 */
   customBaseUrl: string;
 }
@@ -55,6 +60,7 @@ export class ConfigHelper extends EventEmitter {
     verifySolutions: true,
     coachMode: false,
     saveHistory: true,
+    questionType: "coding",
     customBaseUrl: ""
   };
 
@@ -96,6 +102,7 @@ export class ConfigHelper extends EventEmitter {
           ...config,
           apiProvider: provider,
           customBaseUrl: normalizeBaseUrl(config.customBaseUrl),
+          questionType: sanitizeQuestionType(config.questionType),
           extractionModel: sanitizeModelForStage(
             config.extractionModel,
             provider,

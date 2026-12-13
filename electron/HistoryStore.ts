@@ -45,9 +45,10 @@ export class HistoryStore {
     problemInfo: ProblemInfo,
     language: string,
     code: string,
-    failedExamples = false
+    failedExamples = false,
+    topics?: string[]
   ): void {
-    const entry = createEntry(problemInfo, language, code, Date.now())
+    const entry = createEntry(problemInfo, language, code, Date.now(), topics)
     if (entry) this.write(upsertEntry(this.list(), entry, failedExamples))
   }
 

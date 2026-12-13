@@ -1,3 +1,9 @@
+import {
+  QUESTION_MODES,
+  QUESTION_TYPES,
+  sanitizeQuestionType,
+} from "../../../electron/questionModes";
+import type { QuestionType } from "../../../electron/questionModes";
 import { useState, useEffect } from "react";
 import {
   Dialog,
@@ -87,6 +93,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
   const [verifySolutions, setVerifySolutions] = useState(true);
   const [coachMode, setCoachMode] = useState(false);
   const [saveHistory, setSaveHistory] = useState(true);
+  const [questionType, setQuestionType] = useState<QuestionType>("coding");
   const [customBaseUrl, setCustomBaseUrl] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
   const [isTestingKey, setIsTestingKey] = useState(false);
@@ -130,6 +137,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
           setVerifySolutions(config.verifySolutions !== false);
           setCoachMode(config.coachMode === true);
           setSaveHistory(config.saveHistory !== false);
+          setQuestionType(sanitizeQuestionType(config.questionType));
           setCustomBaseUrl(config.customBaseUrl || "");
           setEnvApiKeys(config.envApiKeys || emptyEnvKeyStatus);
         })
@@ -240,6 +248,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
         verifySolutions,
         coachMode,
         saveHistory,
+        questionType,
         ...(usesCustomEndpoint ? { customBaseUrl } : {}),
       });
 
@@ -577,6 +586,32 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
                 </div>
               );
             })}
+          </div>
+          <div className="space-y-2 mt-4">
+            <label
+              htmlFor="question-type"
+              className="block text-sm font-medium text-white"
+            >
+              Question type
+            </label>
+            <select
+              id="question-type"
+              value={questionType}
+              onChange={(e) =>
+                setQuestionType(sanitizeQuestionType(e.target.value))
+              }
+              className="bg-black/80 text-white/90 rounded px-2 py-1 text-sm outline-none border border-white/10 focus:border-white/20"
+              style={{ WebkitAppearance: "menulist" }}
+            >
+              {QUESTION_TYPES.map((type) => (
+                <option key={type} value={type} className="bg-black text-white">
+                  {QUESTION_MODES[type].label}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-white/60">
+              {QUESTION_MODES[questionType].description}
+            </p>
           </div>
           <label className="flex items-start gap-2 mt-4 cursor-pointer">
             <input

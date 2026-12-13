@@ -42,6 +42,15 @@ import {
 } from "./followUp"
 import type { FollowUpTurn } from "./followUp"
 import { historyStore } from "./HistoryStore"
+import {
+  MODE_SYSTEM_PROMPT,
+  QUESTION_MODES,
+  answerLanguage,
+  buildExtractionInstruction,
+  buildModeSolutionPrompt,
+  parseModeSolutionResponse,
+  sanitizeQuestionType
+} from "./questionModes"
 import { isGrade } from "./history"
 
 // Interface for Gemini API requests
@@ -483,7 +492,9 @@ export class ProcessingHelper {
   ) {
     try {
       const config = configHelper.loadConfig();
-      const language = await this.getLanguage();
+      const questionType = sanitizeQuestionType(config.questionType);
+      const extractionInstruction = buildExtractionInstruction(questionType);
+      const language = answerLanguage(questionType, await this.getLanguage());
       this.solutionLanguage = language;
       const mainWindow = this.deps.getMainWindow();
       
@@ -515,6 +526,7 @@ export class ProcessingHelper {
 
         // Fast single-pass extract+solve when extraction & solution share the same vision model
         if (
+          questionType === "coding" &&
           canUseSinglePassSolve(
             config.apiProvider,
             config.extractionModel,
@@ -574,7 +586,8 @@ export class ProcessingHelper {
           provider: config.apiProvider,
           model: config.extractionModel,
           language,
-          imageDataList
+          imageDataList,
+          instruction: extractionInstruction ?? undefined
         });
 
         // Send to OpenAI-compatible Vision API (OpenAI or DeepSeek Flash)
@@ -615,7 +628,7 @@ export class ProcessingHelper {
               role: "user",
               parts: [
                 {
-                  text: `You are a coding challenge interpreter. Analyze the screenshots of the coding problem and extract all relevant information. Return the information in JSON format with these fields: problem_statement, constraints, example_input, example_output. Just return the structured JSON without any other text. Preferred coding language we gonna use for this problem is ${language}.`
+                  text: extractionInstruction ?? `You are a coding challenge interpreter. Analyze the screenshots of the coding problem and extract all relevant information. Return the information in JSON format with these fields: problem_statement, constraints, example_input, example_output. Just return the structured JSON without any other text. Preferred coding language we gonna use for this problem is ${language}.`
                 },
                 ...imageDataList.map(data => ({
                   inlineData: {
@@ -673,7 +686,7 @@ export class ProcessingHelper {
               content: [
                 {
                   type: "text" as const,
-                  text: `Extract the coding problem details from these screenshots. Return in JSON format with these fields: problem_statement, constraints, example_input, example_output. Preferred coding language is ${language}.`
+                  text: extractionInstruction ?? `Extract the coding problem details from these screenshots. Return in JSON format with these fields: problem_statement, constraints, example_input, example_output. Preferred coding language is ${language}.`
                 },
                 ...imageDataList.map(data => ({
                   type: "image" as const,
@@ -884,9 +897,10 @@ export class ProcessingHelper {
   private async generateSolutionsHelper(signal: AbortSignal) {
     try {
       const problemInfo = this.deps.getProblemInfo();
-      const language = await this.getLanguage();
-      this.solutionLanguage = language;
       const config = configHelper.loadConfig();
+      const questionType = sanitizeQuestionType(config.questionType);
+      const language = answerLanguage(questionType, await this.getLanguage());
+      this.solutionLanguage = language;
       const mainWindow = this.deps.getMainWindow();
 
       if (!problemInfo) {
@@ -902,7 +916,11 @@ export class ProcessingHelper {
       }
 
       // Create prompt for solution generation
-      const promptText = buildSolutionPrompt(problemInfo, language);
+      const modePrompt = buildModeSolutionPrompt(questionType, problemInfo);
+      const promptText = modePrompt ?? buildSolutionPrompt(problemInfo, language);
+      const systemText = modePrompt
+        ? MODE_SYSTEM_PROMPT
+        : "You are an expert coding interview assistant. Provide a clear, optimal solution with detailed explanations for this problem:";
 
       let responseContent = "";
       
@@ -919,7 +937,8 @@ export class ProcessingHelper {
           provider: config.apiProvider,
           model: config.solutionModel,
           problemInfo,
-          language
+          language,
+          prompt: modePrompt ? { system: MODE_SYSTEM_PROMPT, user: modePrompt } : undefined
         });
 
         // Stream tokens to reduce time-to-first-token and emit incremental status
@@ -976,7 +995,7 @@ export class ProcessingHelper {
               role: "user",
               parts: [
                 {
-                  text: `You are an expert coding interview assistant. Provide a clear, optimal solution with detailed explanations for this problem:\n\n${promptText}`
+                  text: `${systemText}\n\n${promptText}`
                 }
               ]
             }
@@ -1040,7 +1059,7 @@ export class ProcessingHelper {
               content: [
                 {
                   type: "text" as const,
-                  text: `You are an expert coding interview assistant. Provide a clear, optimal solution with detailed explanations for this problem:\n\n${promptText}`
+                  text: `${systemText}\n\n${promptText}`
                 }
               ]
             }
@@ -1102,12 +1121,18 @@ export class ProcessingHelper {
         };
       }
 
-      const formattedResponse = await this.verifySolution(
-        parseSolutionResponse(responseContent),
-        problemInfo,
-        language,
-        signal
-      );
+      // Only coding answers are code that can be run against the examples.
+      const modeResponse = parseModeSolutionResponse(questionType, responseContent);
+      const formattedResponse = {
+        ...(modeResponse ??
+          (await this.verifySolution(
+            parseSolutionResponse(responseContent),
+            problemInfo,
+            language,
+            signal
+          ))),
+        question_type: questionType
+      };
       if (signal.aborted) {
         return { success: false, error: "Processing was canceled by the user." };
       }
@@ -1464,14 +1489,19 @@ If you include code examples, use proper markdown code blocks with language spec
 
   private saveToHistory(solution: unknown): void {
     try {
-      const { code, verification } = (solution ?? {}) as {
+      const { code, verification, question_type } = (solution ?? {}) as {
         code?: unknown
         verification?: { status?: string }
+        question_type?: unknown
       }
+      // Algorithm topics only apply to coding problems; other questions are filed by type.
+      const questionType = sanitizeQuestionType(question_type)
+      const topics =
+        questionType === "coding" ? undefined : [QUESTION_MODES[questionType].label.toLowerCase()]
       const problemInfo = this.deps.getProblemInfo() as ProblemInfo | null
       if (!configHelper.loadConfig().saveHistory || !problemInfo || typeof code !== "string") return
       const failedExamples = verification?.status === "failed" || verification?.status === "error"
-      historyStore.save(problemInfo, this.solutionLanguage ?? "", code, failedExamples)
+      historyStore.save(problemInfo, this.solutionLanguage ?? "", code, failedExamples, topics)
     } catch (error) {
       console.error("Could not save the problem to history:", error)
     }

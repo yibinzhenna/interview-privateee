@@ -112,7 +112,8 @@ export function createEntry(
   problemInfo: ProblemInfo,
   language: string,
   code: string,
-  now: number
+  now: number,
+  topics?: string[]
 ): HistoryEntry | null {
   const statement =
     typeof problemInfo?.problem_statement === "string" ? problemInfo.problem_statement.trim() : "";
@@ -124,7 +125,7 @@ export function createEntry(
     ...details(problemInfo),
     language,
     code,
-    topics: detectTopics(statement, code),
+    topics: topics?.length ? topics : detectTopics(statement, code),
     createdAt: now,
     reviewCount: 0,
     struggles: 0,

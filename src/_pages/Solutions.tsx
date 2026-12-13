@@ -13,6 +13,12 @@ import SolutionExplorer from "../components/Solutions/SolutionExplorer"
 import Debug from "./Debug"
 import { useToast } from "../contexts/toast"
 import { COMMAND_KEY } from "../utils/platform"
+import {
+  QUESTION_MODES,
+  answerLanguage,
+  sanitizeQuestionType
+} from "../../electron/questionModes"
+import type { QuestionType } from "../../electron/questionModes"
 
 export const ContentSection = ({
   title,
@@ -230,6 +236,14 @@ const Solutions: React.FC<SolutionsProps> = ({
   const [solutionData, setSolutionData] = useState<string | null>(null)
   const [streamingCode, setStreamingCode] = useState<string | null>(null)
   const [coachMode, setCoachMode] = useState(false)
+  // The type being solved comes from settings; a finished solution carries its own.
+  const [configQuestionType, setConfigQuestionType] =
+    useState<QuestionType>("coding")
+  const [solvedQuestionType, setSolvedQuestionType] =
+    useState<QuestionType | null>(null)
+  const questionType = solvedQuestionType ?? configQuestionType
+  const { sections } = QUESTION_MODES[questionType]
+  const solutionLanguage = answerLanguage(questionType, currentLanguage)
   const [revealedSolution, setRevealedSolution] = useState<string | null>(null)
   const solutionHidden = coachMode && revealedSolution !== solutionData
   const [verificationData, setVerificationData] =
@@ -283,9 +297,10 @@ const Solutions: React.FC<SolutionsProps> = ({
   const refreshCoachMode = () => {
     window.electronAPI
       .getConfig()
-      .then((config: { coachMode?: boolean }) =>
+      .then((config: { coachMode?: boolean; questionType?: string }) => {
         setCoachMode(config.coachMode === true)
-      )
+        setConfigQuestionType(sanitizeQuestionType(config.questionType))
+      })
       .catch(() => undefined)
   }
 
@@ -357,6 +372,7 @@ const Solutions: React.FC<SolutionsProps> = ({
       window.electronAPI.onSolutionStart(() => {
         // Every time processing starts, reset relevant states
         refreshCoachMode()
+        setSolvedQuestionType(null)
         setSolutionData(null)
         setStreamingCode(null)
         setThoughtsData(null)
@@ -402,6 +418,7 @@ const Solutions: React.FC<SolutionsProps> = ({
           space_complexity: data.space_complexity,
           verification: data.verification
         }
+        setSolvedQuestionType(sanitizeQuestionType(data.question_type))
 
         queryClient.setQueryData(["solution"], solutionData)
         setStreamingCode(null)
@@ -582,10 +599,10 @@ const Solutions: React.FC<SolutionsProps> = ({
                     />
                     {streamingCode && !coachMode ? (
                       <SolutionSection
-                        title="Solution (writing...)"
+                        title={`${sections.answer} (writing...)`}
                         content={streamingCode}
                         isLoading={false}
-                        currentLanguage={currentLanguage}
+                        currentLanguage={solutionLanguage}
                       />
                     ) : (
                       problemStatementData && (
@@ -626,7 +643,7 @@ const Solutions: React.FC<SolutionsProps> = ({
                 {solutionData && !solutionHidden && (
                   <>
                     <ContentSection
-                      title={`My Thoughts (${COMMAND_KEY} + Arrow keys to scroll)`}
+                      title={`${sections.points} (${COMMAND_KEY} + Arrow keys to scroll)`}
                       content={
                         thoughtsData && (
                           <div className="space-y-3">
@@ -650,17 +667,33 @@ const Solutions: React.FC<SolutionsProps> = ({
                     <VerificationBadge verification={verificationData} />
 
                     <SolutionSection
-                      title="Solution"
+                      title={sections.answer}
                       content={solutionData}
                       isLoading={!solutionData}
-                      currentLanguage={currentLanguage}
+                      currentLanguage={solutionLanguage}
                     />
 
-                    <ComplexitySection
-                      timeComplexity={timeComplexityData}
-                      spaceComplexity={spaceComplexityData}
-                      isLoading={!timeComplexityData || !spaceComplexityData}
-                    />
+                    {questionType === "coding" ? (
+                      <ComplexitySection
+                        timeComplexity={timeComplexityData}
+                        spaceComplexity={spaceComplexityData}
+                        isLoading={!timeComplexityData || !spaceComplexityData}
+                      />
+                    ) : (
+                      [timeComplexityData, spaceComplexityData].map(
+                        (note, index) =>
+                          note && (
+                            <ContentSection
+                              key={sections.notes[index]}
+                              title={sections.notes[index]}
+                              content={
+                                <p className="whitespace-pre-wrap">{note}</p>
+                              }
+                              isLoading={false}
+                            />
+                          )
+                      )
+                    )}
 
                     {!coachMode && (
                       <CoachPanel key={`coach-${solutionData}`} code={solutionData} />

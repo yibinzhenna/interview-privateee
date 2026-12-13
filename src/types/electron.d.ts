@@ -97,6 +97,7 @@ export interface ElectronAPI {
     verifySolutions?: boolean
     coachMode?: boolean
     saveHistory?: boolean
+    questionType?: import("../../electron/questionModes").QuestionType
     customBaseUrl?: string
     apiKeySource?: "settings" | "env" | "none"
     envApiKeys?: Record<"openai" | "gemini" | "anthropic" | "deepseek" | "custom", boolean>
@@ -113,6 +114,7 @@ export interface ElectronAPI {
     verifySolutions?: boolean
     coachMode?: boolean
     saveHistory?: boolean
+    questionType?: import("../../electron/questionModes").QuestionType
     customBaseUrl?: string
   }) => Promise<unknown>
   checkApiKey: () => Promise<boolean>

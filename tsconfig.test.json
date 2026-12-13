@@ -17,6 +17,7 @@
     "electron/streaming.ts",
     "electron/followUp.ts",
     "electron/history.ts",
+    "electron/questionModes.ts",
     "tests/**/*.ts"
   ]
 }
