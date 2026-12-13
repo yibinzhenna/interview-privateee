@@ -29,6 +29,9 @@ interface ElectronAPI {
   ) => () => void
   onResetView: (callback: () => void) => () => void
   onSolutionStart: (callback: () => void) => () => void
+  onSolutionStream: (
+    callback: (data: { code: string }) => void
+  ) => () => void
   onDebugStart: (callback: () => void) => () => void
   onDebugSuccess: (callback: (data: any) => void) => () => void
   onSolutionError: (callback: (error: string) => void) => () => void

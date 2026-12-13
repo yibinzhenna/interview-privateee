@@ -225,6 +225,7 @@ const Solutions: React.FC<SolutionsProps> = ({
   const [problemStatementData, setProblemStatementData] =
     useState<ProblemStatementData | null>(null)
   const [solutionData, setSolutionData] = useState<string | null>(null)
+  const [streamingCode, setStreamingCode] = useState<string | null>(null)
   const [verificationData, setVerificationData] =
     useState<SolutionVerification | null>(null)
   const [thoughtsData, setThoughtsData] = useState<string[] | null>(null)
@@ -339,12 +340,16 @@ const Solutions: React.FC<SolutionsProps> = ({
       window.electronAPI.onSolutionStart(() => {
         // Every time processing starts, reset relevant states
         setSolutionData(null)
+        setStreamingCode(null)
         setThoughtsData(null)
         setTimeComplexityData(null)
         setSpaceComplexityData(null)
       }),
       window.electronAPI.onProblemExtracted((data) => {
         queryClient.setQueryData(["problem_statement"], data)
+      }),
+      window.electronAPI.onSolutionStream((data: { code: string }) => {
+        setStreamingCode(data.code)
       }),
       //if there was an error processing the initial solution
       window.electronAPI.onSolutionError((error: string) => {
@@ -381,6 +386,7 @@ const Solutions: React.FC<SolutionsProps> = ({
         }
 
         queryClient.setQueryData(["solution"], solutionData)
+        setStreamingCode(null)
         setSolutionData(solutionData.code || null)
         setVerificationData(solutionData.verification || null)
         setThoughtsData(solutionData.thoughts || null)
@@ -556,12 +562,21 @@ const Solutions: React.FC<SolutionsProps> = ({
                       content={problemStatementData?.problem_statement}
                       isLoading={!problemStatementData}
                     />
-                    {problemStatementData && (
-                      <div className="mt-4 flex">
-                        <p className="text-xs bg-gradient-to-r from-gray-300 via-gray-100 to-gray-300 bg-clip-text text-transparent animate-pulse">
-                          Generating solutions...
-                        </p>
-                      </div>
+                    {streamingCode ? (
+                      <SolutionSection
+                        title="Solution (writing...)"
+                        content={streamingCode}
+                        isLoading={false}
+                        currentLanguage={currentLanguage}
+                      />
+                    ) : (
+                      problemStatementData && (
+                        <div className="mt-4 flex">
+                          <p className="text-xs bg-gradient-to-r from-gray-300 via-gray-100 to-gray-300 bg-clip-text text-transparent animate-pulse">
+                            Generating solutions...
+                          </p>
+                        </div>
+                      )
                     )}
                   </>
                 )}

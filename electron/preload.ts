@@ -108,6 +108,13 @@ const electronAPI = {
       ipcRenderer.removeListener(PROCESSING_EVENTS.NO_SCREENSHOTS, subscription)
     }
   },
+  onSolutionStream: (callback: (data: { code: string }) => void) => {
+    const subscription = (_: any, data: { code: string }) => callback(data)
+    ipcRenderer.on("solution-stream", subscription)
+    return () => {
+      ipcRenderer.removeListener("solution-stream", subscription)
+    }
+  },
   onProblemExtracted: (callback: (data: any) => void) => {
     const subscription = (_: any, data: any) => callback(data)
     ipcRenderer.on(PROCESSING_EVENTS.PROBLEM_EXTRACTED, subscription)

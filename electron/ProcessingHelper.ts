@@ -26,6 +26,12 @@ import {
   parseSolutionResponse
 } from "./openaiRequestBuilder"
 import { verifyAndRepair } from "./solutionVerifier"
+import {
+  createSseParser,
+  createThrottledEmitter,
+  extractStreamingCode,
+  geminiTextFromPayload
+} from "./streaming"
 import type { FormattedSolution, ProblemInfo } from "./openaiRequestBuilder"
 
 // Interface for Gemini API requests
@@ -499,12 +505,23 @@ export class ProcessingHelper {
             language,
             imageDataList
           });
-          const singlePassResponse =
-            await this.openaiClient.chat.completions.create(singlePassRequest, {
-              signal
-            });
-          const singlePassContent =
-            singlePassResponse.choices[0]?.message?.content || "";
+          const singlePassStream =
+            await this.openaiClient.chat.completions.create(
+              { ...singlePassRequest, stream: true },
+              { signal }
+            );
+          const singlePassStreamer = this.createSolutionStreamer();
+          for await (const chunk of singlePassStream) {
+            if (signal.aborted) {
+              return { success: false, error: "Processing was canceled by the user." };
+            }
+            const delta = chunk.choices[0]?.delta?.content;
+            if (delta) singlePassStreamer.add(delta);
+          }
+          if (signal.aborted) {
+            return { success: false, error: "Processing was canceled by the user." };
+          }
+          const singlePassContent = singlePassStreamer.done();
           const parsedSinglePass = parseSinglePassResponse(singlePassContent);
           if (parsedSinglePass) {
             this.deps.setProblemInfo(parsedSinglePass.problemInfo);
@@ -752,6 +769,29 @@ export class ProcessingHelper {
     }
   }
 
+  /** Sends the code written so far to the renderer while the model is still responding. */
+  private createSolutionStreamer() {
+    const mainWindow = this.deps.getMainWindow();
+    let text = "";
+    let lastCode = "";
+    const emitter = createThrottledEmitter<string>((code) => {
+      if (code && code !== lastCode) {
+        lastCode = code;
+        mainWindow?.webContents.send("solution-stream", { code });
+      }
+    }, 80);
+    return {
+      add: (delta: string) => {
+        text += delta;
+        emitter.push(extractStreamingCode(text));
+      },
+      done: () => {
+        emitter.flush();
+        return text;
+      }
+    };
+  }
+
   private async completeText(prompt: string, signal: AbortSignal): Promise<string> {
     const config = configHelper.loadConfig();
     if (isOpenAICompatibleProvider(config.apiProvider)) {
@@ -866,6 +906,7 @@ export class ProcessingHelper {
         );
         let lastProgressEmit = 0;
         let receivedChars = 0;
+        const streamer = this.createSolutionStreamer();
         for await (const chunk of stream) {
           if (signal.aborted) {
             return {
@@ -876,6 +917,7 @@ export class ProcessingHelper {
           const delta = chunk.choices[0]?.delta?.content;
           if (delta) {
             responseContent += delta;
+            streamer.add(delta);
             receivedChars += delta.length;
             const now = Date.now();
             if (mainWindow && now - lastProgressEmit >= 300) {
@@ -894,6 +936,7 @@ export class ProcessingHelper {
             error: "Processing was canceled by the user."
           };
         }
+        streamer.done();
       } else if (config.apiProvider === "gemini")  {
         // Gemini processing
         if (!this.geminiApiKey) {
@@ -918,7 +961,7 @@ export class ProcessingHelper {
 
           // Make API request to Gemini
           const response = await axios.default.post(
-            `https://generativelanguage.googleapis.com/v1beta/models/${config.solutionModel || "gemini-2.0-flash"}:generateContent?key=${this.geminiApiKey}`,
+            `https://generativelanguage.googleapis.com/v1beta/models/${config.solutionModel || "gemini-2.0-flash"}:streamGenerateContent?alt=sse&key=${this.geminiApiKey}`,
             {
               contents: geminiMessages,
               generationConfig: {
@@ -926,16 +969,31 @@ export class ProcessingHelper {
                 maxOutputTokens: 4000
               }
             },
-            { signal }
+            { signal, responseType: "stream" }
           );
 
-          const responseData = response.data as GeminiResponse;
-          
-          if (!responseData.candidates || responseData.candidates.length === 0) {
+          const streamer = this.createSolutionStreamer();
+          const parseSse = createSseParser();
+          const decoder = new TextDecoder();
+          for await (const chunk of response.data as AsyncIterable<Uint8Array>) {
+            if (signal.aborted) break;
+            for (const payload of parseSse(decoder.decode(chunk, { stream: true }))) {
+              const text = geminiTextFromPayload(payload);
+              if (text) streamer.add(text);
+            }
+          }
+          for (const payload of parseSse("\n")) {
+            const text = geminiTextFromPayload(payload);
+            if (text) streamer.add(text);
+          }
+          if (signal.aborted) {
+            return { success: false, error: "Processing was canceled by the user." };
+          }
+          responseContent = streamer.done();
+
+          if (!responseContent) {
             throw new Error("Empty response from Gemini API");
           }
-          
-          responseContent = responseData.candidates[0].content.parts[0].text;
         } catch (error) {
           console.error("Error using Gemini API for solution:", error);
           return {
@@ -966,14 +1024,31 @@ export class ProcessingHelper {
           ];
 
           // Send to Anthropic API
-          const response = await this.anthropicClient.messages.create({
-            model: config.solutionModel || "claude-3-7-sonnet-20250219",
-            max_tokens: 4000,
-            messages: messages,
-            temperature: 0.2
-          });
+          const stream = await this.anthropicClient.messages.create(
+            {
+              model: config.solutionModel || "claude-3-7-sonnet-20250219",
+              max_tokens: 4000,
+              messages: messages,
+              temperature: 0.2,
+              stream: true
+            },
+            { signal }
+          );
 
-          responseContent = (response.content[0] as { type: 'text', text: string }).text;
+          const streamer = this.createSolutionStreamer();
+          for await (const event of stream) {
+            if (signal.aborted) break;
+            if (
+              event.type === "content_block_delta" &&
+              event.delta.type === "text_delta"
+            ) {
+              streamer.add(event.delta.text);
+            }
+          }
+          if (signal.aborted) {
+            return { success: false, error: "Processing was canceled by the user." };
+          }
+          responseContent = streamer.done();
         } catch (error: any) {
           console.error("Error using Anthropic API for solution:", error);
 

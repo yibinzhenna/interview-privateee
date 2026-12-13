@@ -14,6 +14,7 @@
     "electron/providers.ts",
     "electron/openaiRequestBuilder.ts",
     "electron/solutionVerifier.ts",
+    "electron/streaming.ts",
     "tests/**/*.ts"
   ]
 }
