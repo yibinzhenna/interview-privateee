@@ -315,6 +315,8 @@ const Solutions: React.FC<SolutionsProps> = ({
       .catch(() => undefined)
   }
 
+  // Read when the screen opens and when each solve starts, not when Settings are saved:
+  // turning coach mode on must not hide an answer (and its follow-ups) already on screen.
   useEffect(refreshCoachMode, [])
 
   const { showToast } = useToast()

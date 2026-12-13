@@ -16,6 +16,7 @@ import {
 import { Input } from "../ui/input";
 import { Button } from "../ui/button";
 import { useToast } from "../../contexts/toast";
+import { SETTINGS_SAVED_EVENT } from "../../lib/settingsEvents";
 import {
   APIProvider,
   ModelStage,
@@ -212,13 +213,19 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
           "success"
         );
       } else {
-        const msg = result.error || `Invalid ${providerConfig.displayName} API key.`;
+        const msg =
+          result.error ||
+          (usesCustomEndpoint
+            ? "The model server did not answer."
+            : `Invalid ${providerConfig.displayName} API key.`);
         setKeyError(msg);
-        showToast("Invalid API Key", msg, "error");
+        showToast(usesCustomEndpoint ? "Connection Failed" : "Invalid API Key", msg, "error");
       }
     } catch (error) {
       console.error("Failed to validate API key:", error);
-      const msg = `Failed to validate ${providerConfig.displayName} API key.`;
+      const msg = usesCustomEndpoint
+        ? "Failed to test the connection to the model server."
+        : `Failed to validate ${providerConfig.displayName} API key.`;
       setKeyError(msg);
       showToast("Error", msg, "error");
     } finally {
@@ -260,8 +267,9 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
 
       if (result) {
         handleOpenChange(false);
-        // Reload at once: a solve started before a delayed reload would lose its answer.
-        window.location.reload();
+        // No reload: the parts of the window that depend on settings re-read them on this event.
+        window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT));
+        showToast("Settings saved", "Your changes apply from the next question.", "success");
       }
     } catch (error) {
       console.error("Failed to save settings:", error);
@@ -384,7 +392,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-sm font-medium text-white" htmlFor="apiKey">
-                {providerConfig.displayName} API Key
+                {keyOptional ? "API Key (optional)" : `${providerConfig.displayName} API Key`}
               </label>
               {isOpenAICompatibleProvider(apiProvider) && (
                 <button

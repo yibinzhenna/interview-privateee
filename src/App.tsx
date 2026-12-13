@@ -1,3 +1,4 @@
+import { SETTINGS_SAVED_EVENT } from "./lib/settingsEvents"
 import MainApp from "./_pages/MainApp"
 import { UpdateNotification } from "./components/UpdateNotification"
 import {
@@ -96,6 +97,15 @@ function App() {
     if (isInitialized) {
       checkApiKey()
     }
+    // Saving Settings does not reload the window, so pick up a new or removed key here.
+    const onSettingsSaved = () => {
+      window.electronAPI
+        .checkApiKey()
+        .then(setHasApiKey)
+        .catch(() => undefined)
+    }
+    window.addEventListener(SETTINGS_SAVED_EVENT, onSettingsSaved)
+    return () => window.removeEventListener(SETTINGS_SAVED_EVENT, onSettingsSaved)
   }, [isInitialized])
 
   // Initialize dropdown handler
@@ -169,12 +179,26 @@ function App() {
     initializeApp()
 
     // Event listeners for process events
-    const onApiKeyInvalid = () => {
-      showToast(
-        "API Key Invalid",
-        "Your API key is missing, invalid, or has insufficient balance. Please check Settings.",
-        "error"
-      )
+    const onApiKeyInvalid = async () => {
+      let keyless = false
+      try {
+        keyless = (await window.electronAPI.getConfig()).apiProvider === "custom"
+      } catch {
+        keyless = false
+      }
+      if (keyless) {
+        showToast(
+          "Model Server Not Ready",
+          "Check the base URL, model names, and optional key in Settings.",
+          "error"
+        )
+      } else {
+        showToast(
+          "API Key Invalid",
+          "Your API key is missing, invalid, or has insufficient balance. Please check Settings.",
+          "error"
+        )
+      }
       setIsSettingsOpen(true)
     }
 

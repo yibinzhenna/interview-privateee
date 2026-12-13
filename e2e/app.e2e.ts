@@ -69,6 +69,22 @@ test("a typed question is solved, checked against its example, and answers a fol
     await page.getByText(/Saved 1 problem to .*cards\.txt/).waitFor();
     assert.match(fs.readFileSync(exportPath, "utf8"), /^#separator:tab\n[\s\S]*Reverse a string/);
 
+    // Saving Settings keeps the window (and anything in progress) instead of reloading it.
+    await page.evaluate(() => {
+      (window as unknown as { __notReloaded?: boolean }).__notReloaded = true;
+    });
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].webContents.send("show-settings-dialog");
+    });
+    await page.getByText("API Key (optional)").waitFor();
+    await page.getByRole("button", { name: "Save Settings" }).click();
+    await page.getByText("Settings saved").first().waitFor();
+    assert.equal(
+      await page.evaluate(() => (window as unknown as { __notReloaded?: boolean }).__notReloaded),
+      true,
+      "saving settings did not reload the window"
+    );
+
     await page.getByRole("button", { name: "Mock interview", exact: true }).click();
     await page.getByRole("button", { name: "Start interview" }).click();
     await page.getByText(MOCK_PROBLEM.statement).waitFor();
