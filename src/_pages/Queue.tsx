@@ -91,8 +91,12 @@ const Queue: React.FC<QueueProps> = ({
 
     // Set up event listeners
     const cleanupFunctions = [
-      window.electronAPI.onScreenshotTaken(() => refetch()),
-      window.electronAPI.onResetView(() => refetch()),
+      window.electronAPI.onScreenshotTaken(() => {
+        void refetch()
+      }),
+      window.electronAPI.onResetView(() => {
+        void refetch()
+      }),
       window.electronAPI.onDeleteLastScreenshot(async () => {
         if (screenshots.length > 0) {
           const lastScreenshot = screenshots[screenshots.length - 1];
