@@ -285,6 +285,17 @@ export function normalizeBaseUrl(value: unknown): string {
   }
 }
 
+/** True for an http:// URL whose host is not this computer, where traffic is unencrypted. */
+export function isUnencryptedRemoteUrl(value: unknown): boolean {
+  const normalized = normalizeBaseUrl(value);
+  if (!normalized) return false;
+  const url = new URL(normalized);
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const isLoopback =
+    host === "localhost" || host === "::1" || /^127\./.test(host);
+  return url.protocol === "http:" && !isLoopback;
+}
+
 /** True when the body of GET /models looks like an OpenAI-compatible model list. */
 export function isModelListResponse(body: unknown): boolean {
   return (

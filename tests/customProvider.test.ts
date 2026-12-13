@@ -9,6 +9,7 @@ import {
   isOpenAICompatibleProvider,
   isValidApiKeyFormatForProvider,
   isModelListResponse,
+  isUnencryptedRemoteUrl,
   normalizeBaseUrl,
   resolveApiKey,
   resolveBaseUrl,
@@ -125,4 +126,14 @@ test("isModelListResponse accepts model lists and rejects web pages and other JS
   assert.equal(isModelListResponse(null), false);
   assert.equal(isModelListResponse("<html></html>"), false);
   assert.equal(isModelListResponse({ status: "ok" }), false);
+});
+
+test("isUnencryptedRemoteUrl flags http only for hosts other than this computer", () => {
+  assert.equal(isUnencryptedRemoteUrl("http://192.168.1.20:11434/v1"), true);
+  assert.equal(isUnencryptedRemoteUrl("http://example.com/v1"), true);
+  assert.equal(isUnencryptedRemoteUrl("http://localhost:11434/v1"), false);
+  assert.equal(isUnencryptedRemoteUrl("http://127.0.0.1:1234/v1"), false);
+  assert.equal(isUnencryptedRemoteUrl("http://[::1]:1234/v1"), false);
+  assert.equal(isUnencryptedRemoteUrl("https://example.com/v1"), false);
+  assert.equal(isUnencryptedRemoteUrl(""), false);
 });

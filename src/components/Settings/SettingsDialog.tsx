@@ -21,6 +21,7 @@ import {
   getModelsForStage,
   isOpenAICompatibleProvider,
   isValidApiKeyFormatForProvider,
+  isUnencryptedRemoteUrl,
   isValidProvider,
   normalizeBaseUrl,
 } from "../../../electron/providers";
@@ -345,6 +346,13 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
               {baseUrlError && (
                 <p className="text-xs text-red-400" role="alert">
                   {baseUrlError}
+                </p>
+              )}
+              {isUnencryptedRemoteUrl(customBaseUrl) && (
+                <p className="text-xs text-amber-400" role="alert">
+                  This address uses http:// on another machine, so screenshots
+                  and the API key travel unencrypted. Use https:// unless the
+                  server is on a network you trust.
                 </p>
               )}
               <p className="text-xs text-white/50">
