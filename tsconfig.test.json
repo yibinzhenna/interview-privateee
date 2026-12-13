@@ -19,6 +19,7 @@
     "electron/history.ts",
     "electron/questionModes.ts",
     "electron/voice.ts",
+    "benchmark/**/*.ts",
     "tests/**/*.ts"
   ]
 }
