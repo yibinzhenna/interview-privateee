@@ -73,7 +73,8 @@ const SolutionExplorer = ({
       })
       if (result.success) {
         setTurns((previous) => [...previous, { question: asked, answer: result.data }])
-        setQuestion("")
+        // Keep a new draft typed while waiting for the answer.
+        setQuestion((current) => (current.trim() === asked ? "" : current))
       } else {
         setAskError(result.error)
       }
