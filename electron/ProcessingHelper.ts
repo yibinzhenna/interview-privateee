@@ -78,6 +78,7 @@ export class ProcessingHelper {
   private deps: IProcessingHelperDeps
   private screenshotHelper: ScreenshotHelper
   private exploreAbortControllers = new Set<AbortController>()
+  private solutionLanguage: string | null = null
   private openaiClient: OpenAI | null = null
   private geminiApiKey: string | null = null
   private anthropicClient: Anthropic | null = null
@@ -478,6 +479,7 @@ export class ProcessingHelper {
     try {
       const config = configHelper.loadConfig();
       const language = await this.getLanguage();
+      this.solutionLanguage = language;
       const mainWindow = this.deps.getMainWindow();
       
       // Step 1: Extract problem info using AI Vision API (OpenAI or Gemini)
@@ -878,6 +880,7 @@ export class ProcessingHelper {
     try {
       const problemInfo = this.deps.getProblemInfo();
       const language = await this.getLanguage();
+      this.solutionLanguage = language;
       const config = configHelper.loadConfig();
       const mainWindow = this.deps.getMainWindow();
 
@@ -1420,7 +1423,8 @@ If you include code examples, use proper markdown code blocks with language spec
     const controller = new AbortController()
     this.exploreAbortControllers.add(controller)
     try {
-      const language = await this.getLanguage()
+      // The solution keeps the language it was written in, even if the setting changed since.
+      const language = this.solutionLanguage ?? (await this.getLanguage())
       return { success: true, data: await run(problemInfo, language, controller.signal) }
     } catch (error) {
       if (controller.signal.aborted) {
