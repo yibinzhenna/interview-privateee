@@ -63,7 +63,7 @@ export function exampleText(value: unknown): string {
 }
 
 // A typed question has no separate example fields; its examples are in the statement.
-const INLINE_EXAMPLE = /(?:\bexamples?\b|=\s*[[{\d"'-])[\s\S]*?(?:\boutput\b|\breturns?\b|\bexpected\b|->|=>|→)/i;
+const INLINE_EXAMPLE = /(?:\bexamples?\b|\binput\s*:|(?<![<>=!])=(?!=)\s*[[{\d"'-])[\s\S]*?(?:\boutput\b|\breturns?\b|\bexpected\b|->|=>|→)/i;
 
 export function hasExamples(problemInfo: ProblemInfo): boolean {
   const input = exampleText(problemInfo.example_input).trim();

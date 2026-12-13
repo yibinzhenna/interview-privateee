@@ -242,5 +242,7 @@ test("a typed question's inline example counts as an example", () => {
     true
   );
   assert.equal(hasExamples(typed("Given an input array, return its sum.")), false);
+  assert.equal(hasExamples(typed("Reverse a string.\nInput: abc\nOutput: cba")), true);
+  assert.equal(hasExamples(typed("Given n >= 0 and k <= 9, return the output.")), false);
   assert.equal(hasExamples({ ...typed("x"), example_input: 0, example_output: 1 } as never), true);
 });
