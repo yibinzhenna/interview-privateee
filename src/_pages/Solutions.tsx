@@ -7,6 +7,7 @@ import ScreenshotQueue from "../components/Queue/ScreenshotQueue"
 
 import { ProblemStatementData } from "../types/solutions"
 import SolutionCommands from "../components/Solutions/SolutionCommands"
+import SolutionExplorer from "../components/Solutions/SolutionExplorer"
 import Debug from "./Debug"
 import { useToast } from "../contexts/toast"
 import { COMMAND_KEY } from "../utils/platform"
@@ -37,7 +38,7 @@ export const ContentSection = ({
     )}
   </div>
 )
-const SolutionSection = ({
+export const SolutionSection = ({
   title,
   content,
   isLoading,
@@ -618,6 +619,12 @@ const Solutions: React.FC<SolutionsProps> = ({
                       timeComplexity={timeComplexityData}
                       spaceComplexity={spaceComplexityData}
                       isLoading={!timeComplexityData || !spaceComplexityData}
+                    />
+
+                    <SolutionExplorer
+                      key={solutionData}
+                      code={solutionData}
+                      currentLanguage={currentLanguage}
                     />
                   </>
                 )}

@@ -15,6 +15,7 @@
     "electron/openaiRequestBuilder.ts",
     "electron/solutionVerifier.ts",
     "electron/streaming.ts",
+    "electron/followUp.ts",
     "tests/**/*.ts"
   ]
 }

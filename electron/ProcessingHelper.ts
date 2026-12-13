@@ -33,6 +33,12 @@ import {
   geminiTextFromPayload
 } from "./streaming"
 import type { FormattedSolution, ProblemInfo } from "./openaiRequestBuilder"
+import {
+  buildApproachesPrompt,
+  buildFollowUpPrompt,
+  parseApproachesResponse
+} from "./followUp"
+import type { FollowUpTurn } from "./followUp"
 
 // Interface for Gemini API requests
 interface GeminiMessage {
@@ -71,6 +77,7 @@ interface AnthropicMessage {
 export class ProcessingHelper {
   private deps: IProcessingHelperDeps
   private screenshotHelper: ScreenshotHelper
+  private exploreAbortControllers = new Set<AbortController>()
   private openaiClient: OpenAI | null = null
   private geminiApiKey: string | null = null
   private anthropicClient: Anthropic | null = null
@@ -1401,8 +1408,75 @@ If you include code examples, use proper markdown code blocks with language spec
     }
   }
 
+  private async exploreSolution<T>(
+    code: string,
+    run: (problemInfo: ProblemInfo, language: string, signal: AbortSignal) => Promise<T>
+  ): Promise<{ success: true; data: T } | { success: false; error: string }> {
+    const problemInfo = this.deps.getProblemInfo() as ProblemInfo | null
+    if (!problemInfo || typeof code !== "string" || !code.trim()) {
+      return { success: false, error: "Solve a problem first." }
+    }
+    this.initializeAIClient()
+    const controller = new AbortController()
+    this.exploreAbortControllers.add(controller)
+    try {
+      const language = await this.getLanguage()
+      return { success: true, data: await run(problemInfo, language, controller.signal) }
+    } catch (error) {
+      if (controller.signal.aborted) {
+        return { success: false, error: "Canceled." }
+      }
+      console.error("Solution follow-up failed:", error)
+      const config = configHelper.loadConfig()
+      return {
+        success: false,
+        error: isOpenAICompatibleProvider(config.apiProvider)
+          ? formatOpenAICompatibleError(error, config.apiProvider)
+          : error instanceof Error
+          ? error.message
+          : "The model request failed."
+      }
+    } finally {
+      this.exploreAbortControllers.delete(controller)
+    }
+  }
+
+  public generateApproaches(code: string) {
+    return this.exploreSolution(code, async (problemInfo, language, signal) => {
+      const approaches = parseApproachesResponse(
+        await this.completeText(buildApproachesPrompt(problemInfo, language, code), signal)
+      )
+      if (approaches.length === 0) {
+        throw new Error("The model did not return any approaches. Try again.")
+      }
+      return approaches
+    })
+  }
+
+  public askFollowUp(code: string, question: string, history: FollowUpTurn[]) {
+    return this.exploreSolution(code, async (problemInfo, language, signal) => {
+      if (typeof question !== "string" || !question.trim()) {
+        throw new Error("Type a question first.")
+      }
+      const turns = (Array.isArray(history) ? history : []).filter(
+        (turn) => typeof turn?.question === "string" && typeof turn?.answer === "string"
+      )
+      const answer = (
+        await this.completeText(
+          buildFollowUpPrompt(problemInfo, language, code, turns, question),
+          signal
+        )
+      ).trim()
+      if (!answer) throw new Error("The model returned an empty answer. Try again.")
+      return answer
+    })
+  }
+
   public cancelOngoingRequests(): void {
     let wasCancelled = false
+
+    for (const controller of this.exploreAbortControllers) controller.abort()
+    this.exploreAbortControllers.clear()
 
     if (this.currentProcessingAbortController) {
       this.currentProcessingAbortController.abort()

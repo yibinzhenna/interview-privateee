@@ -215,6 +215,32 @@ export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
     }
   })
 
+  // Solution exploration handlers
+  const notReady = { success: false, error: "The app is still starting. Try again." }
+  ipcMain.handle("generate-approaches", async (_event, code: string) => {
+    return (await deps.processingHelper?.generateApproaches(code)) ?? notReady
+  })
+
+  ipcMain.handle(
+    "ask-follow-up",
+    async (
+      _event,
+      payload: {
+        code: string
+        question: string
+        history: { question: string; answer: string }[]
+      }
+    ) => {
+      return (
+        (await deps.processingHelper?.askFollowUp(
+          payload?.code,
+          payload?.question,
+          payload?.history
+        )) ?? notReady
+      )
+    }
+  )
+
   // Reset handlers
   ipcMain.handle("trigger-reset", () => {
     try {

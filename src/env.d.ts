@@ -33,6 +33,27 @@ interface ElectronAPI {
     callback: (data: { code: string }) => void
   ) => () => void
   onDebugStart: (callback: () => void) => () => void
+  generateApproaches: (code: string) => Promise<
+    | {
+        success: true
+        data: {
+          name: string
+          idea: string
+          time_complexity: string
+          space_complexity: string
+          tradeoffs: string
+          code: string
+        }[]
+      }
+    | { success: false; error: string }
+  >
+  askFollowUp: (payload: {
+    code: string
+    question: string
+    history: { question: string; answer: string }[]
+  }) => Promise<
+    { success: true; data: string } | { success: false; error: string }
+  >
   onDebugSuccess: (callback: (data: any) => void) => () => void
   onSolutionError: (callback: (error: string) => void) => () => void
   onProcessingNoScreenshots: (callback: () => void) => () => void

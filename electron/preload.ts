@@ -198,6 +198,13 @@ const electronAPI = {
       ipcRenderer.removeListener("show-settings-dialog", subscription)
     }
   },
+  generateApproaches: (code: string) =>
+    ipcRenderer.invoke("generate-approaches", code),
+  askFollowUp: (payload: {
+    code: string
+    question: string
+    history: { question: string; answer: string }[]
+  }) => ipcRenderer.invoke("ask-follow-up", payload),
   checkApiKey: () => ipcRenderer.invoke("check-api-key"),
   validateApiKey: (apiKey: string, provider?: string, baseUrl?: string) =>
     ipcRenderer.invoke("validate-api-key", apiKey, provider, baseUrl),
