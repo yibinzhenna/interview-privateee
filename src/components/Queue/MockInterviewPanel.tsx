@@ -28,6 +28,10 @@ const AREA_LABELS: Record<ScoreArea, string> = {
   communication: "Communication"
 }
 
+// Problems already set since the app started, so the next one is different.
+// Kept outside the component, which is remounted when the user returns from a solution.
+const seenTitles: string[] = []
+
 interface Session {
   problem: MockProblem
   minutes: number
@@ -47,8 +51,6 @@ const MockInterviewPanel = () => {
   const [elapsed, setElapsed] = useState(0)
   // Bumped when a session ends, so a reply that arrives afterwards is dropped.
   const sessionId = useRef(0)
-  // Problems already set since the app started, so the next one is different.
-  const seenTitles = useRef<string[]>([])
 
   const running = session !== null && scorecard === null
   useEffect(() => {
@@ -82,9 +84,9 @@ const MockInterviewPanel = () => {
   const start = () =>
     call(
       "starting",
-      () => window.electronAPI.startMockInterview(difficulty, topic, seenTitles.current),
+      () => window.electronAPI.startMockInterview(difficulty, topic, seenTitles),
       ({ problem, minutes }) => {
-        seenTitles.current.push(problem.title)
+        seenTitles.push(problem.title)
         setSession({ problem, minutes, startedAt: Date.now() })
         setTurns([])
         setDraft("")
