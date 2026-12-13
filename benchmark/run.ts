@@ -94,7 +94,8 @@ function liveTarget(provider: APIProvider, model: string, apiKey: string): Targe
           problemInfo: toProblemInfo(problem),
           language
         });
-        const completion = await client.chat.completions.create(request);
+        // The app only allows its listed models; the benchmark runs whichever one was named.
+        const completion = await client.chat.completions.create({ ...request, model });
         return completion.choices[0]?.message?.content ?? "";
       }
     };
