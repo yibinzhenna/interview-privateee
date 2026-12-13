@@ -52,6 +52,8 @@ test("normalizeBaseUrl and resolveBaseUrl accept http(s) URLs only and fall back
   assert.equal(normalizeBaseUrl("https://openrouter.ai/api/v1"), "https://openrouter.ai/api/v1");
   assert.equal(normalizeBaseUrl("localhost:11434"), "");
   assert.equal(normalizeBaseUrl("file:///etc/passwd"), "");
+  assert.equal(normalizeBaseUrl("http://localhost:1234/v1?key=abc"), "");
+  assert.equal(normalizeBaseUrl("http://localhost:1234/v1#frag"), "");
   assert.equal(normalizeBaseUrl(""), "");
   assert.equal(normalizeBaseUrl(undefined), "");
   assert.equal(normalizeBaseUrl(42), "");

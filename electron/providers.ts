@@ -277,7 +277,9 @@ export function normalizeBaseUrl(value: unknown): string {
   const trimmed = value.trim().replace(/\/+$/, "");
   try {
     const url = new URL(trimmed);
-    return url.protocol === "http:" || url.protocol === "https:" ? trimmed : "";
+    const isHttp = url.protocol === "http:" || url.protocol === "https:";
+    // The SDK appends routes to the URL, so a query or fragment would swallow them.
+    return isHttp && !url.search && !url.hash ? trimmed : "";
   } catch {
     return "";
   }
