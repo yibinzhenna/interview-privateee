@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react"
 
 import { useToast } from "../../contexts/toast"
-import { LanguageSelector, SUPPORTED_LANGUAGES } from "../shared/LanguageSelector"
+import { SUPPORTED_LANGUAGES } from "../shared/LanguageSelector"
 import { COMMAND_KEY } from "../../utils/platform"
 
 interface QueueCommandsProps {

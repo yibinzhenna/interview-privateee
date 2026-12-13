@@ -1,3 +1,20 @@
+export interface SolvedSolution {
+  code: string
+  thoughts: string[]
+  time_complexity: string
+  space_complexity: string
+  verification?: import("../../electron/solutionVerifier").VerificationResult
+  question_type?: string
+}
+
+export interface DebugSolution {
+  code?: string
+  debug_analysis?: string
+  thoughts?: string[]
+  time_complexity?: string
+  space_complexity?: string
+}
+
 export interface ElectronAPI {
   // Original methods
   updateContentDimensions: (dimensions: {
@@ -5,11 +22,7 @@ export interface ElectronAPI {
     height: number
   }) => Promise<void>
   clearStore: () => Promise<{ success: boolean; error?: string }>
-  getScreenshots: () => Promise<{
-    success: boolean
-    previews?: Array<{ path: string; preview: string }> | null
-    error?: string
-  }>
+  getScreenshots: () => Promise<{ path: string; preview: string }[]>
   deleteScreenshot: (
     path: string
   ) => Promise<{ success: boolean; error?: string }>
@@ -65,11 +78,11 @@ export interface ElectronAPI {
   }) => Promise<
     { success: true; data: string } | { success: false; error: string }
   >
-  onDebugSuccess: (callback: (data: any) => void) => () => void
+  onDebugSuccess: (callback: (data: DebugSolution) => void) => () => void
   onSolutionError: (callback: (error: string) => void) => () => void
   onProcessingNoScreenshots: (callback: () => void) => () => void
-  onProblemExtracted: (callback: (data: any) => void) => () => void
-  onSolutionSuccess: (callback: (data: any) => void) => () => void
+  onProblemExtracted: (callback: (data: unknown) => void) => () => void
+  onSolutionSuccess: (callback: (data: SolvedSolution | null) => void) => () => void
   onUnauthorized: (callback: () => void) => () => void
   onDebugError: (callback: (error: string) => void) => () => void
   openExternal: (url: string) => void
@@ -83,8 +96,8 @@ export interface ElectronAPI {
   triggerMoveDown: () => Promise<{ success: boolean; error?: string }>
   startUpdate: () => Promise<{ success: boolean; error?: string }>
   installUpdate: () => void
-  onUpdateAvailable: (callback: (info: any) => void) => () => void
-  onUpdateDownloaded: (callback: (info: any) => void) => () => void
+  onUpdateAvailable: (callback: (info: unknown) => void) => () => void
+  onUpdateDownloaded: (callback: (info: unknown) => void) => () => void
 
   openSettingsPortal: () => Promise<void>
   getPlatform: () => string
@@ -129,7 +142,10 @@ export interface ElectronAPI {
   ) => Promise<{ valid: boolean; error?: string }>
   openLink: (url: string) => void
   onApiKeyInvalid: (callback: () => void) => () => void
-  removeListener: (eventName: string, callback: (...args: any[]) => void) => void
+  onShowSettings: (callback: () => void) => () => void
+  onDeleteLastScreenshot: (callback: () => void) => () => void
+  deleteLastScreenshot: () => Promise<{ success: boolean; error?: string }>
+  removeListener: (eventName: string, callback: (...args: unknown[]) => void) => void
 }
 
 declare global {
@@ -137,10 +153,10 @@ declare global {
     electronAPI: ElectronAPI
     electron: {
       ipcRenderer: {
-        on: (channel: string, func: (...args: any[]) => void) => void
+        on: (channel: string, func: (...args: unknown[]) => void) => void
         removeListener: (
           channel: string,
-          func: (...args: any[]) => void
+          func: (...args: unknown[]) => void
         ) => void
       }
     }
