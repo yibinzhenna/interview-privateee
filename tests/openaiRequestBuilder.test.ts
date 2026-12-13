@@ -19,7 +19,7 @@ test("createOpenAIClientOptions sets DeepSeek baseURL and leaves OpenAI default 
   const deepseekOpts = createOpenAIClientOptions("deepseek", "sk-deepseek-test-key-1234567890");
   assert.equal(deepseekOpts.apiKey, "sk-deepseek-test-key-1234567890");
   assert.equal(deepseekOpts.baseURL, "https://api.deepseek.com");
-  assert.equal(deepseekOpts.timeout, 60000);
+  assert.equal(deepseekOpts.timeout, 120000);
   assert.equal(deepseekOpts.maxRetries, 2);
 
   const openaiOpts = createOpenAIClientOptions("openai", "sk-openai-test-key-1234567890");
@@ -304,4 +304,27 @@ test("parseSolutionResponse keeps numbered time and space complexity sections se
   assert.ok(parsed.time_complexity.startsWith("O(n)"));
   assert.ok(!/space/i.test(parsed.time_complexity));
   assert.ok(parsed.space_complexity.startsWith("O(1)"));
+});
+
+test("DeepSeek requests limit thinking so it cannot use up the whole answer budget", () => {
+  const problemInfo = { problem_statement: "Two Sum" };
+  const extraction = buildExtractionRequest({ provider: "deepseek", language: "python", imageDataList: [] });
+  assert.equal(extraction.reasoning_effort as string, "none");
+  assert.equal(extraction.max_tokens, 4000);
+
+  const solving = [
+    buildSolutionRequest({ provider: "deepseek", problemInfo, language: "python" }),
+    buildSinglePassRequest({ provider: "deepseek", language: "python", imageDataList: [] }),
+    buildDebugRequest({ provider: "deepseek", problemInfo, language: "python", imageDataList: [] })
+  ];
+  for (const request of solving) {
+    assert.equal(request.reasoning_effort, "low");
+    assert.equal(request.max_tokens, 16000);
+  }
+
+  for (const provider of ["openai", "custom"] as const) {
+    const request = buildSolutionRequest({ provider, problemInfo, language: "python" });
+    assert.equal(request.max_tokens, 4000);
+    assert.equal("reasoning_effort" in request, false);
+  }
 });

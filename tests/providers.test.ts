@@ -23,7 +23,7 @@ test("DeepSeek provider config has expected OpenAI-compatible shape and verified
   assert.equal(cfg.baseURL, "https://api.deepseek.com");
   assert.equal(cfg.envVar, "DEEPSEEK_API_KEY");
   assert.equal(cfg.defaultModels.extraction, "deepseek-flash");
-  assert.equal(cfg.defaultModels.solution, "deepseek-v4-pro");
+  assert.equal(cfg.defaultModels.solution, "deepseek-flash");
   assert.equal(cfg.defaultModels.debugging, "deepseek-flash");
 
   const modelIds = cfg.models.map((m) => m.id);

@@ -81,7 +81,8 @@ export function createOpenAIClientOptions(
   const providerConfig = getProviderConfig(provider);
   const options: ClientOptions = {
     apiKey,
-    timeout: 60000,
+    // DeepSeek V4 Pro can think for close to a minute before it answers.
+    timeout: provider === "deepseek" ? 120000 : 60000,
     maxRetries: 2,
     ...overrides
   };
@@ -91,6 +92,22 @@ export function createOpenAIClientOptions(
   }
 
   return options;
+}
+
+type OutputLimits = Pick<ChatCompletionCreateParamsNonStreaming, "max_tokens" | "reasoning_effort">;
+
+/**
+ * DeepSeek models think before answering unless told otherwise, and the thinking counts
+ * toward max_tokens: with the default effort a 4000-token cap can be spent before any
+ * answer is written. Reading a screenshot needs no thinking; solving gets a little.
+ */
+export function outputLimits(provider: APIProvider, thinking: "none" | "low"): OutputLimits {
+  if (provider !== "deepseek") return { max_tokens: 4000 };
+  return {
+    max_tokens: thinking === "none" ? 4000 : 16000,
+    // The SDK's type predates "none", which DeepSeek accepts to turn thinking off.
+    reasoning_effort: thinking as OutputLimits["reasoning_effort"]
+  };
 }
 
 export function buildExtractionRequest(params: {
@@ -128,7 +145,7 @@ export function buildExtractionRequest(params: {
       }
     ],
     response_format: { type: "json_object" },
-    max_tokens: 4000,
+    ...outputLimits(params.provider, "none"),
     temperature: 0.2
   };
 }
@@ -163,7 +180,7 @@ export function buildSinglePassRequest(params: {
       }
     ],
     response_format: { type: "json_object" },
-    max_tokens: 4000,
+    ...outputLimits(params.provider, "low"),
     temperature: 0.2
   };
 }
@@ -280,7 +297,7 @@ export function buildSolutionRequest(params: {
         content: promptText
       }
     ],
-    max_tokens: 4000,
+    ...outputLimits(params.provider, "low"),
     temperature: 0.2
   };
 }
@@ -336,7 +353,7 @@ If you include code examples, use proper markdown code blocks with language spec
         ]
       }
     ],
-    max_tokens: 4000,
+    ...outputLimits(params.provider, "low"),
     temperature: 0.2
   };
 }
