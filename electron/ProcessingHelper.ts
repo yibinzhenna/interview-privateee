@@ -1643,15 +1643,13 @@ If you include code examples, use proper markdown code blocks with language spec
     }
   }
 
-  public startMockInterview(difficulty: unknown, topic: unknown) {
+  public startMockInterview(difficulty: unknown, topic: unknown, avoidTitles: unknown) {
     return this.mockInterviewRequest(async (_language, signal) => {
       const level = isDifficulty(difficulty) ? difficulty : "medium"
-      let practiced: string[] = []
-      try {
-        practiced = historyStore.list().map((entry) => entry.title)
-      } catch {
-        practiced = []
-      }
+      // Only this run's earlier mock problems; saved history is never sent.
+      const practiced = Array.isArray(avoidTitles)
+        ? avoidTitles.filter((title): title is string => typeof title === "string")
+        : []
       const problem = parseMockProblem(
         await this.completeText(
           buildMockProblemPrompt(level, typeof topic === "string" ? topic : "", practiced),

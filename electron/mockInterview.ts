@@ -105,7 +105,7 @@ export function buildMockProblemPrompt(
   const about = topic.trim().slice(0, MAX_TOPIC_LENGTH);
   const avoid = avoidTitles.slice(0, 30).map((title) => `- ${title.slice(0, 100)}`);
   return `You are a software engineering interviewer. Set one ${difficulty} coding interview problem${about ? ` on the topic "${about}"` : ""} that takes about ${INTERVIEW_MINUTES[difficulty]} minutes.
-${avoid.length ? `\nThe candidate has already practiced these, so pick something different:\n${avoid.join("\n")}\n` : ""}
+${avoid.length ? `\nThe candidate has just practiced these, so pick something different:\n${avoid.join("\n")}\n` : ""}
 Return ONLY a JSON object, with no markdown and no text around it, in this shape:
 {"title": "short name", "statement": "the full problem statement", "constraints": "input limits, one per line", "examples": ["Input: ... Output: ...", "Input: ... Output: ..."]}
 
@@ -191,7 +191,10 @@ export function parseScorecard(content: string): Scorecard | null {
   const raw = (parsed?.scores ?? {}) as Record<string, unknown>;
   const scores = {} as Record<ScoreArea, number>;
   for (const area of SCORE_AREAS) {
-    const score = Math.round(Number(raw[area]));
+    const value = raw[area];
+    const score = Math.round(
+      typeof value === "number" || (typeof value === "string" && value.trim()) ? Number(value) : NaN
+    );
     if (!(score >= 1 && score <= 5)) return null;
     scores[area] = score;
   }

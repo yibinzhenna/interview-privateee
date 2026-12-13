@@ -87,7 +87,8 @@ export interface ElectronAPI {
   solveQuestion: (question: string) => Promise<{ success: boolean; error?: string }>
   startMockInterview: (
     difficulty: import("../../electron/mockInterview").Difficulty,
-    topic: string
+    topic: string,
+    avoidTitles: string[]
   ) => Promise<
     | {
         success: true

@@ -47,6 +47,8 @@ const MockInterviewPanel = () => {
   const [elapsed, setElapsed] = useState(0)
   // Bumped when a session ends, so a reply that arrives afterwards is dropped.
   const sessionId = useRef(0)
+  // Problems already set since the app started, so the next one is different.
+  const seenTitles = useRef<string[]>([])
 
   const running = session !== null && scorecard === null
   useEffect(() => {
@@ -80,8 +82,9 @@ const MockInterviewPanel = () => {
   const start = () =>
     call(
       "starting",
-      () => window.electronAPI.startMockInterview(difficulty, topic),
+      () => window.electronAPI.startMockInterview(difficulty, topic, seenTitles.current),
       ({ problem, minutes }) => {
+        seenTitles.current.push(problem.title)
         setSession({ problem, minutes, startedAt: Date.now() })
         setTurns([])
         setDraft("")

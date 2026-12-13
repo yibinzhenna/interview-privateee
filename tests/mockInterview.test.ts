@@ -33,7 +33,7 @@ test("the problem prompt names the difficulty, the topic, and problems to avoid"
   assert.match(prompt, /about 45 minutes/);
   assert.match(prompt, /- Two sum\n- LRU cache/);
   const plain = buildMockProblemPrompt("easy", "", []);
-  assert.doesNotMatch(plain, /on the topic|already practiced/);
+  assert.doesNotMatch(plain, /on the topic|just practiced/);
 });
 
 test("parseMockProblem reads plain and fenced JSON and rejects a missing statement", () => {
@@ -99,6 +99,12 @@ test("parseScorecard needs a 1-5 score for every area and derives a missing verd
   );
   assert.equal(parseScorecard(JSON.stringify({ scores: { ...scores, correctness: 9 } })), null);
   assert.equal(parseScorecard(JSON.stringify({ scores: { problem_solving: 3 } })), null);
+  assert.equal(parseScorecard(JSON.stringify({ scores: { ...scores, correctness: true } })), null);
+  assert.equal(parseScorecard(JSON.stringify({ scores: { ...scores, correctness: "" } })), null);
+  assert.equal(
+    parseScorecard(JSON.stringify({ scores: { ...scores, correctness: "4" } }))?.scores.correctness,
+    4
+  );
   assert.equal(parseScorecard("no json"), null);
   const all = (n: number) =>
     parseScorecard(

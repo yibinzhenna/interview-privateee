@@ -220,8 +220,8 @@ const electronAPI = {
     question: string
     history: { question: string; answer: string }[]
   }) => ipcRenderer.invoke("ask-follow-up", payload),
-  startMockInterview: (difficulty: string, topic: string) =>
-    ipcRenderer.invoke("mock-interview-start", difficulty, topic),
+  startMockInterview: (difficulty: string, topic: string, avoidTitles: string[]) =>
+    ipcRenderer.invoke("mock-interview-start", difficulty, topic, avoidTitles),
   replyInMockInterview: (payload: unknown) =>
     ipcRenderer.invoke("mock-interview-reply", payload),
   scoreMockInterview: (payload: unknown) =>

@@ -288,9 +288,15 @@ export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
     }
   )
 
-  ipcMain.handle("mock-interview-start", async (_event, difficulty: unknown, topic: unknown) => {
-    return (await deps.processingHelper?.startMockInterview(difficulty, topic)) ?? notReady
-  })
+  ipcMain.handle(
+    "mock-interview-start",
+    async (_event, difficulty: unknown, topic: unknown, avoidTitles: unknown) => {
+      return (
+        (await deps.processingHelper?.startMockInterview(difficulty, topic, avoidTitles)) ??
+        notReady
+      )
+    }
+  )
 
   ipcMain.handle(
     "mock-interview-reply",
