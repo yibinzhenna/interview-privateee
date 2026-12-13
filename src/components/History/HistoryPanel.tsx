@@ -78,79 +78,81 @@ const HistoryPanel = () => {
               {error}
             </p>
           )}
-          {ordered.slice(0, visible).map((entry) => (
-            <div key={entry.id} className="rounded bg-white/5 border border-white/10 p-2 space-y-1">
-              <div className="flex items-start justify-between gap-2">
-                <p className="font-medium text-white">{entry.title}</p>
-                <span className="text-xs text-white/60 shrink-0">
-                  {describeDue(entry.dueAt, now)}
-                </span>
-              </div>
-              <p className="text-xs text-white/60">{entry.topics.join(", ")}</p>
-              {openEntry === entry.id && (
-                <>
-                  <p className="whitespace-pre-wrap">{entry.problem_statement}</p>
-                  {(
-                    [
-                      ["Constraints", entry.constraints],
-                      ["Example input", entry.example_input],
-                      ["Example output", entry.example_output]
-                    ] as const
-                  ).map(
-                    ([label, value]) =>
-                      value && (
-                        <p key={label} className="whitespace-pre-wrap">
-                          <strong className="text-white">{label}:</strong> {value}
-                        </p>
-                      )
-                  )}
-                  <SyntaxHighlighter
-                    language={entry.language === "golang" ? "go" : entry.language}
-                    style={dracula}
-                    customStyle={{
-                      margin: 0,
-                      padding: "0.75rem",
-                      whiteSpace: "pre-wrap",
-                      wordBreak: "break-all",
-                      backgroundColor: "rgba(22, 27, 34, 0.5)"
-                    }}
-                    wrapLongLines={true}
-                  >
-                    {entry.code}
-                  </SyntaxHighlighter>
-                </>
-              )}
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setOpenEntry(openEntry === entry.id ? null : entry.id)}
-                  className={buttonClass}
-                >
-                  {openEntry === entry.id ? "Hide solution" : "Show solution"}
-                </button>
-                <span className="text-xs text-white/60">Solved it yourself?</span>
-                {GRADES.map((grade: Grade) => (
+          <div className="max-h-96 overflow-y-auto space-y-2">
+            {ordered.slice(0, visible).map((entry) => (
+              <div key={entry.id} className="rounded bg-white/5 border border-white/10 p-2 space-y-1">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-medium text-white">{entry.title}</p>
+                  <span className="text-xs text-white/60 shrink-0">
+                    {describeDue(entry.dueAt, now)}
+                  </span>
+                </div>
+                <p className="text-xs text-white/60">{entry.topics.join(", ")}</p>
+                {openEntry === entry.id && (
+                  <>
+                    <p className="whitespace-pre-wrap">{entry.problem_statement}</p>
+                    {(
+                      [
+                        ["Constraints", entry.constraints],
+                        ["Example input", entry.example_input],
+                        ["Example output", entry.example_output]
+                      ] as const
+                    ).map(
+                      ([label, value]) =>
+                        value && (
+                          <p key={label} className="whitespace-pre-wrap">
+                            <strong className="text-white">{label}:</strong> {value}
+                          </p>
+                        )
+                    )}
+                    <SyntaxHighlighter
+                      language={entry.language === "golang" ? "go" : entry.language}
+                      style={dracula}
+                      customStyle={{
+                        margin: 0,
+                        padding: "0.75rem",
+                        whiteSpace: "pre-wrap",
+                        wordBreak: "break-all",
+                        backgroundColor: "rgba(22, 27, 34, 0.5)"
+                      }}
+                      wrapLongLines={true}
+                    >
+                      {entry.code}
+                    </SyntaxHighlighter>
+                  </>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
                   <button
-                    key={grade}
                     type="button"
-                    onClick={() =>
-                      run(() => window.electronAPI.reviewHistoryEntry(entry.id, grade))
-                    }
+                    onClick={() => setOpenEntry(openEntry === entry.id ? null : entry.id)}
                     className={buttonClass}
                   >
-                    {GRADE_LABELS[grade]}
+                    {openEntry === entry.id ? "Hide solution" : "Show solution"}
                   </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => run(() => window.electronAPI.deleteHistoryEntry(entry.id))}
-                  className={buttonClass}
-                >
-                  Delete
-                </button>
+                  <span className="text-xs text-white/60">Solved it yourself?</span>
+                  {GRADES.map((grade: Grade) => (
+                    <button
+                      key={grade}
+                      type="button"
+                      onClick={() =>
+                        run(() => window.electronAPI.reviewHistoryEntry(entry.id, grade))
+                      }
+                      className={buttonClass}
+                    >
+                      {GRADE_LABELS[grade]}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => run(() => window.electronAPI.deleteHistoryEntry(entry.id))}
+                    className={buttonClass}
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
           {ordered.length > visible && (
             <button
               type="button"
