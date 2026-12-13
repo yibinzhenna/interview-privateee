@@ -22,6 +22,52 @@ function parseClockSeconds(clock: string): number {
   return Number(match[1]) * 60 + Number(match[2]);
 }
 
+function launchApp(home: string) {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined && !/_API_KEY$/.test(key)) env[key] = value;
+  }
+  return electron.launch({
+    args: [path.join(repoRoot, "dist-electron", "main.js"), "--no-sandbox"],
+    cwd: repoRoot,
+    env: {
+      ...env,
+      NODE_ENV: "production",
+      INTERVIEW_CODER_DATA_DIR: home
+    }
+  });
+}
+
+test("History updates the due count while the app is idle", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(home, "config.json"), JSON.stringify({
+    apiProvider: "custom",
+    customBaseUrl: "http://127.0.0.1:1/v1"
+  }));
+  const saved = createEntry(
+    { problem_statement: "Reverse a string." },
+    "python",
+    "def reverse(s):\n    return s[::-1]",
+    Date.now()
+  );
+  assert.ok(saved);
+  fs.writeFileSync(path.join(home, "history.json"), JSON.stringify([saved]));
+
+  const app = await launchApp(home);
+  try {
+    const page = await app.firstWindow();
+    await page.clock.install({ time: saved.createdAt });
+    await page.clock.pauseAt(saved.dueAt - 1_000);
+    await page.reload();
+
+    await page.getByRole("button", { name: "History (0 due of 1)", exact: true }).waitFor();
+    await page.clock.runFor(1_000);
+    await page.getByRole("button", { name: "History (1 due of 1)", exact: true }).waitFor({ timeout: 5_000 });
+  } finally {
+    await app.close();
+  }
+});
 test("a typed question is solved, checked against its example, and answers a follow-up", async () => {
   const server = await startFakeModelServer({ scorecardDelayMs: 3000 });
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
@@ -49,19 +95,7 @@ test("a typed question is solved, checked against its example, and answers a fol
   );
   fs.writeFileSync(path.join(home, "history.json"), JSON.stringify([saved]));
 
-  const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && !/_API_KEY$/.test(key)) env[key] = value;
-  }
-  const app = await electron.launch({
-    args: [path.join(repoRoot, "dist-electron", "main.js"), "--no-sandbox"],
-    cwd: repoRoot,
-    env: {
-      ...env,
-      NODE_ENV: "production",
-      INTERVIEW_CODER_DATA_DIR: home
-    }
-  });
+  const app = await launchApp(home);
   try {
     const page = await app.firstWindow();
     page.setDefaultTimeout(60_000);

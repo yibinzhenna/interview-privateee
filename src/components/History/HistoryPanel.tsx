@@ -10,9 +10,11 @@ import { GRADE_LABELS, describeDue } from "./labels"
 const buttonClass =
   "text-xs text-white bg-white/10 hover:bg-white/20 rounded px-2 py-1 transition disabled:opacity-50"
 const PAGE_SIZE = 20
+const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
 const HistoryPanel = () => {
   const [entries, setEntries] = useState<HistoryEntry[]>([])
+  const [now, setNow] = useState(Date.now)
   const [open, setOpen] = useState(false)
   const [openEntry, setOpenEntry] = useState<string | null>(null)
   const [visible, setVisible] = useState(PAGE_SIZE)
@@ -39,6 +41,7 @@ const HistoryPanel = () => {
   const load = async () => {
     try {
       const loaded = await window.electronAPI.getHistory()
+      setNow(Date.now())
       setEntries(Array.isArray(loaded) ? loaded : [])
     } catch {
       setEntries([])
@@ -48,6 +51,18 @@ const HistoryPanel = () => {
   useEffect(() => {
     load()
   }, [])
+
+  useEffect(() => {
+    const nextDueAt = entries.reduce(
+      (next, entry) => entry.dueAt > now ? Math.min(next, entry.dueAt) : next,
+      Infinity
+    )
+    if (nextDueAt === Infinity) return
+
+    const delay = Math.max(0, Math.min(nextDueAt - Date.now(), MAX_TIMEOUT_MS))
+    const timer = window.setTimeout(() => setNow(Date.now()), delay)
+    return () => window.clearTimeout(timer)
+  }, [entries, now])
 
   const run = async (action: () => Promise<{ success: boolean; error?: string }>) => {
     setError(null)
@@ -60,7 +75,6 @@ const HistoryPanel = () => {
     await load()
   }
 
-  const now = Date.now()
   const due = dueEntries(entries, now)
   const dueIds = new Set(due.map((entry) => entry.id))
   const ordered = [...due, ...entries.filter((entry) => !dueIds.has(entry.id))]
