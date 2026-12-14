@@ -39,7 +39,7 @@ function launchApp(home: string) {
   });
 }
 
-test("the workspace title bar closes the native window", async (t) => {
+test("the workspace title bar quits the app", async (t) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   fs.writeFileSync(path.join(home, "config.json"), JSON.stringify({
@@ -54,7 +54,7 @@ test("the workspace title bar closes the native window", async (t) => {
     await page.getByRole("button", { name: "Minimize window", exact: true }).waitFor();
     await page.getByRole("button", { name: "Maximize window", exact: true }).waitFor();
     await Promise.all([
-      page.waitForEvent("close"),
+      app.waitForEvent("close", { timeout: 5_000 }),
       page.getByRole("button", { name: "Close window", exact: true }).click()
     ]);
   } finally {

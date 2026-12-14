@@ -1,7 +1,7 @@
 // ipcHandlers.ts
 
 import fs from "node:fs"
-import { dialog, ipcMain, shell } from "electron"
+import { app, dialog, ipcMain, shell } from "electron"
 import { IIpcHandlerDeps } from "./main"
 import { configHelper } from "./ConfigHelper"
 import { APIProvider, isValidProvider } from "./providers"
@@ -87,7 +87,7 @@ export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
         else window.maximize()
         break
       case "close":
-        window.close()
+        app.quit()
         break
     }
   })
