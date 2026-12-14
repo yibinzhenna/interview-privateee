@@ -55,6 +55,8 @@ const MockInterviewPanel = () => {
   const sessionId = useRef(0)
 
   const running = session !== null && scorecard === null && finishedElapsed === null
+  const draftText = draft.trim()
+  const canFinish = draftText !== "" || turns.some((turn) => turn.role === "candidate")
   useEffect(() => {
     if (!running || !session) return
     const tick = () => setElapsed(elapsedSeconds(session.startedAt, Date.now()))
@@ -107,9 +109,8 @@ const MockInterviewPanel = () => {
 
   const send = (event: React.FormEvent) => {
     event.preventDefault()
-    const text = draft.trim()
-    if (!session || !text || busy) return
-    const next: MockTurn[] = [...turns, { role: "candidate", text }]
+    if (!session || !draftText || busy) return
+    const next: MockTurn[] = [...turns, { role: "candidate", text: draftText }]
     setTurns(next)
     setDraft("")
     void call(
@@ -125,20 +126,27 @@ const MockInterviewPanel = () => {
   }
 
   const finish = () => {
-    if (!session || busy) return
+    if (!session || busy || !canFinish) return
     const finishedAt = Date.now()
     const used = elapsedSeconds(session.startedAt, finishedAt)
+    const finalTurns: MockTurn[] = draftText
+      ? [...turns, { role: "candidate", text: draftText }]
+      : turns
     setFinishedElapsed(used)
     void call(
       "scoring",
       () =>
         window.electronAPI.scoreMockInterview({
           problem: session.problem,
-          turns,
+          turns: finalTurns,
           minutesUsed: used / 60,
           minutesAllowed: session.minutes
         }),
-      setScorecard,
+      (result) => {
+        setTurns(finalTurns)
+        setDraft("")
+        setScorecard(result)
+      },
       () => {
         const pausedMs = Math.max(0, Date.now() - finishedAt)
         setSession((current) =>
@@ -163,7 +171,6 @@ const MockInterviewPanel = () => {
 
   const displayElapsed = finishedElapsed ?? elapsed
   const remaining = session ? session.minutes * 60 - displayElapsed : 0
-  const spoke = turns.some((turn) => turn.role === "candidate")
 
   return (
     <div className="mt-3 space-y-2 max-w-[600px] text-[13px] leading-[1.4] text-gray-100">
@@ -250,6 +257,7 @@ const MockInterviewPanel = () => {
                 aria-label="Message to the interviewer"
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
+                readOnly={busy === "scoring"}
                 placeholder="Ask a clarifying question, explain your approach, or paste your code."
                 maxLength={MAX_TURN_LENGTH}
                 rows={5}
@@ -258,7 +266,7 @@ const MockInterviewPanel = () => {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="submit"
-                  disabled={busy !== null || !draft.trim()}
+                  disabled={busy !== null || !draftText}
                   className={buttonClass}
                 >
                   {busy === "replying" ? "Interviewer is replying..." : "Send"}
@@ -266,7 +274,7 @@ const MockInterviewPanel = () => {
                 <button
                   type="button"
                   onClick={finish}
-                  disabled={busy !== null || !spoke}
+                  disabled={busy !== null || !canFinish}
                   className={buttonClass}
                 >
                   {busy === "scoring" ? "Writing the scorecard..." : "Finish and get scorecard"}
