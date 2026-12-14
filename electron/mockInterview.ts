@@ -212,6 +212,11 @@ export function parseScorecard(content: string): Scorecard | null {
   };
 }
 
+/** Whole seconds elapsed since startedAt, never negative. */
+export function elapsedSeconds(startedAt: number, now: number): number {
+  return Math.max(0, Math.floor((now - startedAt) / 1000));
+}
+
 /** Formats seconds as m:ss; negative values are over time. */
 export function formatClock(seconds: number): string {
   const whole = Math.abs(Math.trunc(seconds));

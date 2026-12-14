@@ -79,8 +79,15 @@ export interface FakeModelServer {
   close: () => Promise<void>;
 }
 
+export interface FakeModelServerOptions {
+  scorecardDelayMs?: number;
+}
+
 /** A local stand-in for an OpenAI-compatible model server, with canned answers. */
-export async function startFakeModelServer(): Promise<FakeModelServer> {
+export async function startFakeModelServer(
+  options: FakeModelServerOptions = {}
+): Promise<FakeModelServer> {
+  const scorecardDelayMs = options.scorecardDelayMs ?? 0;
   const prompts: string[] = [];
   const server = http.createServer((req, res) => {
     if (req.method === "GET" && req.url?.endsWith("/models")) {
@@ -98,30 +105,37 @@ export async function startFakeModelServer(): Promise<FakeModelServer> {
       const prompt = (body.messages ?? []).map((m) => textOf(m.content)).join("\n");
       prompts.push(prompt);
       const reply = replyFor(prompt);
-      const base = { id: "chatcmpl-fake", created: 0, model: FAKE_MODEL };
-      if (!body.stream) {
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(
-          JSON.stringify({
+      const delayMs = prompt.includes("writing up a coding interview") ? scorecardDelayMs : 0;
+      const sendReply = () => {
+        const base = { id: "chatcmpl-fake", created: 0, model: FAKE_MODEL };
+        if (!body.stream) {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(
+            JSON.stringify({
+              ...base,
+              object: "chat.completion",
+              choices: [
+                { index: 0, finish_reason: "stop", message: { role: "assistant", content: reply } }
+              ]
+            })
+          );
+          return;
+        }
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        for (let i = 0; i < reply.length; i += 16) {
+          const chunk = {
             ...base,
-            object: "chat.completion",
+            object: "chat.completion.chunk",
             choices: [
-              { index: 0, finish_reason: "stop", message: { role: "assistant", content: reply } }
+              { index: 0, delta: { content: reply.slice(i, i + 16) }, finish_reason: null }
             ]
-          })
-        );
-        return;
-      }
-      res.writeHead(200, { "content-type": "text/event-stream" });
-      for (let i = 0; i < reply.length; i += 16) {
-        const chunk = {
-          ...base,
-          object: "chat.completion.chunk",
-          choices: [{ index: 0, delta: { content: reply.slice(i, i + 16) }, finish_reason: null }]
-        };
-        res.write(`data: ${JSON.stringify(chunk)}\n\n`);
-      }
-      res.end("data: [DONE]\n\n");
+          };
+          res.write(`data: ${JSON.stringify(chunk)}\n\n`);
+        }
+        res.end("data: [DONE]\n\n");
+      };
+      if (delayMs > 0) setTimeout(sendReply, delayMs);
+      else sendReply();
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
