@@ -139,8 +139,8 @@ const Queue: React.FC<QueueProps> = ({
   }
 
   return (
-    <div ref={contentRef} hidden={hidden} className={`bg-transparent w-1/2`}>
-      <div className="px-4 py-3">
+    <div ref={contentRef} hidden={hidden} className="w-full max-w-xl">
+      <div className="px-5 py-4">
         <div className="space-y-3 w-fit">
           <ScreenshotQueue
             isLoading={false}

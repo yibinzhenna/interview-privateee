@@ -24,6 +24,15 @@ export const PROCESSING_EVENTS = {
 console.log("Preload script is running")
 
 const electronAPI = {
+  controlWindow: (action: "minimize" | "toggle-maximize" | "close") =>
+    ipcRenderer.send("window-control", action),
+  isWindowMaximized: (): Promise<boolean> =>
+    ipcRenderer.invoke("is-window-maximized"),
+  onWindowMaximizedChanged: (callback: (maximized: boolean) => void) => {
+    const subscription = (_: unknown, maximized: boolean) => callback(maximized)
+    ipcRenderer.on("window-maximized-changed", subscription)
+    return () => ipcRenderer.removeListener("window-maximized-changed", subscription)
+  },
   // Original methods
   openSettingsPortal: () => ipcRenderer.invoke("open-settings-portal"),
   updateContentDimensions: (dimensions: { width: number; height: number }) =>

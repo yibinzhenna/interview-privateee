@@ -39,6 +39,29 @@ function launchApp(home: string) {
   });
 }
 
+test("the workspace title bar closes the native window", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(home, "config.json"), JSON.stringify({
+    apiProvider: "custom",
+    customBaseUrl: "http://127.0.0.1:1/v1"
+  }));
+
+  const app = await launchApp(home);
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "Mock interview", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Minimize window", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Maximize window", exact: true }).waitFor();
+    await Promise.all([
+      page.waitForEvent("close"),
+      page.getByRole("button", { name: "Close window", exact: true }).click()
+    ]);
+  } finally {
+    await app.close();
+  }
+});
+
 test("History updates the due count while the app is idle", async (t) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));

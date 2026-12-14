@@ -336,6 +336,9 @@ async function createWindow(): Promise<void> {
   // Set up window listeners
   state.mainWindow.on("move", handleWindowMove)
   state.mainWindow.on("resize", handleWindowResize)
+  const mainWindow = state.mainWindow
+  mainWindow.on("maximize", () => mainWindow.webContents.send("window-maximized-changed", true))
+  mainWindow.on("unmaximize", () => mainWindow.webContents.send("window-maximized-changed", false))
   state.mainWindow.on("closed", handleWindowClosed)
 
   // Initialize window state
@@ -471,19 +474,15 @@ function moveWindowVertical(updateFn: (y: number) => number): void {
 
 // Window dimension functions
 function setWindowDimensions(width: number, height: number): void {
-  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-    const [currentX, currentY] = state.mainWindow.getPosition()
-    const primaryDisplay = screen.getPrimaryDisplay()
-    const workArea = primaryDisplay.workAreaSize
-    const maxWidth = Math.floor(workArea.width * 0.5)
+  const window = state.mainWindow
+  if (!window || window.isDestroyed() || window.isMaximized() || window.isMinimized()) return
 
-    state.mainWindow.setBounds({
-      x: Math.min(currentX, workArea.width - maxWidth),
-      y: currentY,
-      width: Math.min(width + 32, maxWidth),
-      height: Math.ceil(height)
-    })
-  }
+  const { width: displayWidth, height: displayHeight } =
+    screen.getDisplayMatching(window.getBounds()).workAreaSize
+  window.setSize(
+    Math.min(width + 2, Math.floor(displayWidth * 0.5)),
+    Math.min(Math.ceil(height), displayHeight)
+  )
 }
 
 // Environment setup
