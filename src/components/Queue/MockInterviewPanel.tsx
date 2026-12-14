@@ -6,6 +6,7 @@ import {
   DIFFICULTIES,
   MAX_TURN_LENGTH,
   SCORE_AREAS,
+  elapsedSeconds,
   formatClock
 } from "../../../electron/mockInterview"
 import type {
@@ -49,13 +50,14 @@ const MockInterviewPanel = () => {
   const [error, setError] = useState<string | null>(null)
   const [scorecard, setScorecard] = useState<Scorecard | null>(null)
   const [elapsed, setElapsed] = useState(0)
+  const [finishedElapsed, setFinishedElapsed] = useState<number | null>(null)
   // Bumped when a session ends, so a reply that arrives afterwards is dropped.
   const sessionId = useRef(0)
 
-  const running = session !== null && scorecard === null
+  const running = session !== null && scorecard === null && finishedElapsed === null
   useEffect(() => {
     if (!running || !session) return
-    const tick = () => setElapsed(Math.floor((Date.now() - session.startedAt) / 1000))
+    const tick = () => setElapsed(elapsedSeconds(session.startedAt, Date.now()))
     tick()
     const timer = setInterval(tick, 1000)
     return () => clearInterval(timer)
@@ -64,7 +66,8 @@ const MockInterviewPanel = () => {
   const call = async <T,>(
     kind: NonNullable<typeof busy>,
     request: () => Promise<{ success: true; data: T } | { success: false; error: string }>,
-    onData: (data: T) => void
+    onData: (data: T) => void,
+    onFail?: () => void
   ) => {
     const id = sessionId.current
     setBusy(kind)
@@ -73,9 +76,15 @@ const MockInterviewPanel = () => {
       const result = await request()
       if (id !== sessionId.current) return
       if (result.success) onData(result.data)
-      else setError(result.error)
+      else {
+        setError(result.error)
+        onFail?.()
+      }
     } catch {
-      if (id === sessionId.current) setError("The request failed. Try again.")
+      if (id === sessionId.current) {
+        setError("The request failed. Try again.")
+        onFail?.()
+      }
     } finally {
       if (id === sessionId.current) setBusy(null)
     }
@@ -92,6 +101,7 @@ const MockInterviewPanel = () => {
         setDraft("")
         setScorecard(null)
         setElapsed(0)
+        setFinishedElapsed(null)
       }
     )
 
@@ -115,17 +125,27 @@ const MockInterviewPanel = () => {
   }
 
   const finish = () => {
-    if (!session) return
+    if (!session || busy) return
+    const finishedAt = Date.now()
+    const used = elapsedSeconds(session.startedAt, finishedAt)
+    setFinishedElapsed(used)
     void call(
       "scoring",
       () =>
         window.electronAPI.scoreMockInterview({
           problem: session.problem,
           turns,
-          minutesUsed: elapsed / 60,
+          minutesUsed: used / 60,
           minutesAllowed: session.minutes
         }),
-      setScorecard
+      setScorecard,
+      () => {
+        const pausedMs = Math.max(0, Date.now() - finishedAt)
+        setSession((current) =>
+          current ? { ...current, startedAt: current.startedAt + pausedMs } : current
+        )
+        setFinishedElapsed(null)
+      }
     )
   }
 
@@ -135,11 +155,14 @@ const MockInterviewPanel = () => {
     setTurns([])
     setDraft("")
     setScorecard(null)
+    setElapsed(0)
+    setFinishedElapsed(null)
     setBusy(null)
     setError(null)
   }
 
-  const remaining = session ? session.minutes * 60 - elapsed : 0
+  const displayElapsed = finishedElapsed ?? elapsed
+  const remaining = session ? session.minutes * 60 - displayElapsed : 0
   const spoke = turns.some((turn) => turn.role === "candidate")
 
   return (
@@ -192,7 +215,7 @@ const MockInterviewPanel = () => {
               className={`text-xs ${remaining < 0 ? "text-red-400" : "text-white/70"}`}
             >
               {scorecard
-                ? `Used ${formatClock(elapsed)} of ${session.minutes}:00`
+                ? `Used ${formatClock(displayElapsed)} of ${session.minutes}:00`
                 : remaining < 0
                 ? `Over time by ${formatClock(-remaining)}`
                 : `${formatClock(remaining)} left`}

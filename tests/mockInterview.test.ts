@@ -6,6 +6,7 @@ import {
   buildInterviewerPrompt,
   buildMockProblemPrompt,
   buildScorecardPrompt,
+  elapsedSeconds,
   formatClock,
   isDifficulty,
   parseMockProblem,
@@ -128,9 +129,13 @@ test("parseScorecard needs a 1-5 score for every area and derives a missing verd
   assert.equal(all(1), "no hire");
 });
 
-test("isDifficulty and formatClock", () => {
+test("isDifficulty, elapsedSeconds, and formatClock", () => {
   assert.ok(isDifficulty("easy"));
   assert.ok(!isDifficulty("extreme"));
+  assert.equal(elapsedSeconds(1000, 1000), 0);
+  assert.equal(elapsedSeconds(1000, 999), 0);
+  assert.equal(elapsedSeconds(1000, 5999), 4);
+  assert.equal(elapsedSeconds(1000, 6000), 5);
   assert.equal(formatClock(0), "0:00");
   assert.equal(formatClock(1799), "29:59");
   assert.equal(formatClock(-65), "-1:05");
