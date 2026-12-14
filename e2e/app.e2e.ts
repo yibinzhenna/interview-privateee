@@ -150,6 +150,8 @@ test("a typed question is solved, checked against its example, and answers a fol
     await page.getByRole("timer").getByText(/^\d+:\d\d left$/).waitFor();
     await page.getByRole("alert").filter({ hasText: "Test model rejected the question" }).waitFor();
 
+    const draft = "It uses O(1) time and O(1) space.";
+    await page.getByLabel("Message to the interviewer").fill(draft);
     const timer = page.getByRole("timer");
     const timerBeforeFinish = (await timer.textContent()) ?? "";
     const usedBeforeFinish = 30 * 60 - parseClockSeconds(timerBeforeFinish);
@@ -186,6 +188,15 @@ test("a typed question is solved, checked against its example, and answers a fol
       ),
       "the scorecard request carried the whole conversation"
     );
+    assert.ok(
+      server.prompts.some(
+        (prompt) =>
+          prompt.includes("writing up a coding interview") &&
+          prompt.includes(`INTERVIEWER: ${INTERVIEWER_REPLY}\n\nCANDIDATE: ${draft}`)
+      ),
+      "the scorecard request included the unsent draft as the final candidate turn"
+    );
+    await page.getByText(draft, { exact: true }).waitFor();
     await page.getByRole("button", { name: "Hide mock interview" }).click();
 
     await page.locator("#typed-question").fill("Add two numbers. Example: add(2, 3) returns 5.");
