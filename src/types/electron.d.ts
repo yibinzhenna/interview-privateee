@@ -16,6 +16,9 @@ export interface DebugSolution {
 }
 
 export interface ElectronAPI {
+  controlWindow: (action: "minimize" | "toggle-maximize" | "close") => void
+  isWindowMaximized: () => Promise<boolean>
+  onWindowMaximizedChanged: (callback: (maximized: boolean) => void) => () => void
   // Original methods
   updateContentDimensions: (dimensions: {
     width: number

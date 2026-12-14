@@ -168,7 +168,7 @@ const QuestionBox = () => {
         placeholder="Given an array of integers, return the indices of the two numbers that add up to a target."
         maxLength={MAX_QUESTION_LENGTH}
         rows={3}
-        className="w-full rounded bg-black/50 border border-white/10 px-2 py-1 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-white/30"
+        className="w-full rounded-lg bg-black/20 border border-white/[0.15] px-3 py-2 text-xs text-white placeholder:text-white/50 focus:outline-none focus:border-indigo-300/70"
       />
       {error && (
         <p className="text-xs text-red-400" role="alert">

@@ -1,7 +1,7 @@
 // ipcHandlers.ts
 
 import fs from "node:fs"
-import { dialog, ipcMain, shell } from "electron"
+import { app, dialog, ipcMain, shell } from "electron"
 import { IIpcHandlerDeps } from "./main"
 import { configHelper } from "./ConfigHelper"
 import { APIProvider, isValidProvider } from "./providers"
@@ -72,6 +72,29 @@ export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
     }
     
     await deps.processingHelper?.processScreenshots()
+  })
+
+  ipcMain.on("window-control", (event, action: unknown) => {
+    const window = deps.getMainWindow()
+    if (!window || window.webContents !== event.sender) return
+
+    switch (action) {
+      case "minimize":
+        window.minimize()
+        break
+      case "toggle-maximize":
+        if (window.isMaximized()) window.unmaximize()
+        else window.maximize()
+        break
+      case "close":
+        app.quit()
+        break
+    }
+  })
+
+  ipcMain.handle("is-window-maximized", (event) => {
+    const window = deps.getMainWindow()
+    return window?.webContents === event.sender && window.isMaximized()
   })
 
   // Window dimension handlers

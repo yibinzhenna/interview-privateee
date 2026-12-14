@@ -39,6 +39,92 @@ function launchApp(home: string) {
   });
 }
 
+test("the workspace fits resized content and the title bar can quit the app", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(home, "config.json"), JSON.stringify({
+    apiProvider: "custom",
+    customBaseUrl: "http://127.0.0.1:1/v1"
+  }));
+
+  const app = await launchApp(home);
+  try {
+    const page = await app.firstWindow();
+    const mockInterview = page.getByRole("button", { name: "Mock interview", exact: true });
+    await mockInterview.waitFor();
+    await page.getByRole("button", { name: "Minimize window", exact: true }).waitFor();
+    const maximize = page.getByRole("button", { name: "Maximize window", exact: true });
+    const titleBar = page.getByRole("banner");
+    const dragRegion = () => titleBar.evaluate((bar) =>
+      getComputedStyle(bar).getPropertyValue("-webkit-app-region")
+    );
+    await maximize.waitFor();
+    assert.equal(await dragRegion(), "drag");
+
+    if (process.platform === "win32") {
+      await maximize.click();
+      const restore = page.getByRole("button", { name: "Restore window", exact: true });
+      await restore.waitFor();
+      assert.notEqual(await dragRegion(), "drag");
+      await restore.click();
+      await maximize.waitFor();
+      assert.equal(await dragRegion(), "drag");
+    }
+
+    const question = page.locator("#typed-question");
+    const availableHeight = await app.evaluate(({ BrowserWindow, screen }) => {
+      const bounds = BrowserWindow.getAllWindows()[0].getBounds();
+      const area = screen.getDisplayMatching(bounds).workArea;
+      return area.y + area.height - bounds.y;
+    });
+    const originalHeight = await page.evaluate(() => window.innerHeight);
+    const buttonBottom = (await mockInterview.boundingBox())!;
+    await question.evaluate((el, room) => {
+      const height = el.getBoundingClientRect().height;
+      el.style.height = `${Math.min(570, Math.floor(height + room - 24))}px`;
+    }, availableHeight - buttonBottom.y - buttonBottom.height);
+    await page.waitForFunction((height) => window.innerHeight > height, originalHeight);
+    const { actionBottom, viewportBottom, scrollTop } = await mockInterview.evaluate((button) => {
+      const viewport = button.closest("main")!;
+      return {
+        actionBottom: button.getBoundingClientRect().bottom,
+        viewportBottom: viewport.getBoundingClientRect().bottom,
+        scrollTop: viewport.scrollTop
+      };
+    });
+    assert.ok(actionBottom <= viewportBottom, "The mock interview button should fit without scrolling");
+    assert.equal(scrollTop, 0);
+
+    if (process.platform === "linux") {
+      const { top, bottom } = await app.evaluate(({ BrowserWindow, screen }) => {
+        const window = BrowserWindow.getAllWindows()[0];
+        const area = screen.getDisplayMatching(window.getBounds()).workArea;
+        const top = area.y + Math.floor(area.height / 4);
+        window.setPosition(area.x, top);
+        return { top, bottom: area.y + area.height };
+      });
+      await question.evaluate((el) => { el.style.height = `${screen.availHeight * 2}px`; });
+      await page.waitForFunction((height) => window.innerHeight === height, bottom - top);
+      const bounds = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds());
+      assert.equal(bounds.y, top);
+      assert.equal(bounds.y + bounds.height, bottom);
+      const scrolledActionBottom = await mockInterview.evaluate((button) => {
+        const viewport = button.closest("main")!;
+        viewport.scrollTop = viewport.scrollHeight;
+        return button.getBoundingClientRect().bottom;
+      });
+      assert.ok(bounds.y + scrolledActionBottom <= bottom, "The bottom action should scroll into view on-screen");
+    }
+
+    await Promise.all([
+      app.waitForEvent("close", { timeout: 5_000 }),
+      page.getByRole("button", { name: "Close window", exact: true }).click()
+    ]);
+  } finally {
+    await app.close();
+  }
+});
+
 test("History updates the due count while the app is idle", async (t) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));

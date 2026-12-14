@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import Queue from "../_pages/Queue"
 import Solutions from "../_pages/Solutions"
 import { useToast } from "../contexts/toast"
+import { getWindowContentDimensions } from "../lib/windowDimensions"
 
 interface MainAppProps {
   currentLanguage: string
@@ -53,8 +54,7 @@ const MainApp: React.FC<MainAppProps> = ({
     const flushDimensions = () => {
       rafId = null
       if (!containerRef.current) return
-      const height = containerRef.current.scrollHeight || 600
-      const width = containerRef.current.scrollWidth || 800
+      const { width, height } = getWindowContentDimensions(containerRef.current)
       if (width !== lastWidth || height !== lastHeight) {
         lastWidth = width
         lastHeight = height

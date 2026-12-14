@@ -336,6 +336,9 @@ async function createWindow(): Promise<void> {
   // Set up window listeners
   state.mainWindow.on("move", handleWindowMove)
   state.mainWindow.on("resize", handleWindowResize)
+  const mainWindow = state.mainWindow
+  mainWindow.on("maximize", () => mainWindow.webContents.send("window-maximized-changed", true))
+  mainWindow.on("unmaximize", () => mainWindow.webContents.send("window-maximized-changed", false))
   state.mainWindow.on("closed", handleWindowClosed)
 
   // Initialize window state
@@ -401,7 +404,7 @@ function hideMainWindow(): void {
 
 function showMainWindow(): void {
   if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-    if (state.windowPosition && state.windowSize) {
+    if (!state.mainWindow.isMaximized() && state.windowPosition && state.windowSize) {
       state.mainWindow.setBounds({
         ...state.windowPosition,
         ...state.windowSize
@@ -471,19 +474,17 @@ function moveWindowVertical(updateFn: (y: number) => number): void {
 
 // Window dimension functions
 function setWindowDimensions(width: number, height: number): void {
-  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-    const [currentX, currentY] = state.mainWindow.getPosition()
-    const primaryDisplay = screen.getPrimaryDisplay()
-    const workArea = primaryDisplay.workAreaSize
-    const maxWidth = Math.floor(workArea.width * 0.5)
+  const window = state.mainWindow
+  if (!window || window.isDestroyed() || window.isMaximized() || window.isMinimized()) return
 
-    state.mainWindow.setBounds({
-      x: Math.min(currentX, workArea.width - maxWidth),
-      y: currentY,
-      width: Math.min(width + 32, maxWidth),
-      height: Math.ceil(height)
-    })
-  }
+  const bounds = window.getBounds()
+  const workArea = screen.getDisplayMatching(bounds).workArea
+  const availableHeight = workArea.height - Math.max(0, bounds.y - workArea.y)
+  const [, minimumHeight] = window.getMinimumSize()
+  window.setSize(
+    Math.min(width + 2, Math.floor(workArea.width * 0.5)),
+    Math.min(Math.ceil(height), Math.max(minimumHeight, availableHeight))
+  )
 }
 
 // Environment setup
