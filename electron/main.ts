@@ -477,11 +477,13 @@ function setWindowDimensions(width: number, height: number): void {
   const window = state.mainWindow
   if (!window || window.isDestroyed() || window.isMaximized() || window.isMinimized()) return
 
-  const { width: displayWidth, height: displayHeight } =
-    screen.getDisplayMatching(window.getBounds()).workAreaSize
+  const bounds = window.getBounds()
+  const workArea = screen.getDisplayMatching(bounds).workArea
+  const availableHeight = workArea.height - Math.max(0, bounds.y - workArea.y)
+  const [, minimumHeight] = window.getMinimumSize()
   window.setSize(
-    Math.min(width + 2, Math.floor(displayWidth * 0.5)),
-    Math.min(Math.ceil(height), displayHeight)
+    Math.min(width + 2, Math.floor(workArea.width * 0.5)),
+    Math.min(Math.ceil(height), Math.max(minimumHeight, availableHeight))
   )
 }
 

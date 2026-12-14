@@ -88,6 +88,27 @@ test("the workspace fits resized content and the title bar can quit the app", as
     assert.ok(actionBottom <= viewportBottom, "The mock interview button should fit without scrolling");
     assert.equal(scrollTop, 0);
 
+    if (process.platform === "linux") {
+      const { top, bottom } = await app.evaluate(({ BrowserWindow, screen }) => {
+        const window = BrowserWindow.getAllWindows()[0];
+        const area = screen.getDisplayMatching(window.getBounds()).workArea;
+        const top = area.y + Math.floor(area.height / 4);
+        window.setPosition(area.x, top);
+        return { top, bottom: area.y + area.height };
+      });
+      await question.evaluate((el) => { el.style.height = `${screen.availHeight * 2}px`; });
+      await page.waitForFunction((height) => window.innerHeight === height, bottom - top);
+      const bounds = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds());
+      assert.equal(bounds.y, top);
+      assert.equal(bounds.y + bounds.height, bottom);
+      const scrolledActionBottom = await mockInterview.evaluate((button) => {
+        const viewport = button.closest("main")!;
+        viewport.scrollTop = viewport.scrollHeight;
+        return button.getBoundingClientRect().bottom;
+      });
+      assert.ok(bounds.y + scrolledActionBottom <= bottom, "The bottom action should scroll into view on-screen");
+    }
+
     await Promise.all([
       app.waitForEvent("close", { timeout: 5_000 }),
       page.getByRole("button", { name: "Close window", exact: true }).click()
