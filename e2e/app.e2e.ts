@@ -72,10 +72,17 @@ test("the workspace fits resized content and the title bar can quit the app", as
     }
 
     const question = page.locator("#typed-question");
-    const originalHeight = await page.evaluate(() => window.innerHeight);
-    await question.evaluate((el) => {
-      el.style.height = `${Math.min(570, screen.availHeight - 270)}px`;
+    const availableHeight = await app.evaluate(({ BrowserWindow, screen }) => {
+      const bounds = BrowserWindow.getAllWindows()[0].getBounds();
+      const area = screen.getDisplayMatching(bounds).workArea;
+      return area.y + area.height - bounds.y;
     });
+    const originalHeight = await page.evaluate(() => window.innerHeight);
+    const buttonBottom = (await mockInterview.boundingBox())!;
+    await question.evaluate((el, room) => {
+      const height = el.getBoundingClientRect().height;
+      el.style.height = `${Math.min(570, Math.floor(height + room - 24))}px`;
+    }, availableHeight - buttonBottom.y - buttonBottom.height);
     await page.waitForFunction((height) => window.innerHeight > height, originalHeight);
     const { actionBottom, viewportBottom, scrollTop } = await mockInterview.evaluate((button) => {
       const viewport = button.closest("main")!;
