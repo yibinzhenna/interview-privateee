@@ -225,6 +225,13 @@ async function inParallel<T, R>(items: T[], width: number, work: (item: T) => Pr
 }
 
 async function main(): Promise<void> {
+  const width = process.argv.includes("--concurrency") ? Number(option("concurrency")) : 4;
+  if (!Number.isInteger(width) || width <= 0) {
+    console.error("--concurrency must be a positive integer.");
+    process.exitCode = 1;
+    return;
+  }
+
   const requested = (option("languages") ?? BENCHMARK_LANGUAGES.join(","))
     .split(",")
     .map((language) => language.trim())
@@ -241,7 +248,6 @@ async function main(): Promise<void> {
 
   const limit = Number(option("limit")) || BENCHMARK_PROBLEMS.length;
   const problems = BENCHMARK_PROBLEMS.slice(0, limit);
-  const width = Number(option("concurrency")) || 4;
   const { targets, skipped } = resolveTargets();
 
   console.log(`Benchmark: ${problems.length} problems x ${languages.length} language(s)`);
