@@ -131,97 +131,90 @@ export class ConfigHelper extends EventEmitter {
     }
   }
 
+  /** Throws when the file cannot be written. */
   public saveConfig(config: Config): void {
-    try {
-      const configDir = path.dirname(this.configPath);
-      if (!fs.existsSync(configDir)) {
-        fs.mkdirSync(configDir, { recursive: true });
-      }
-      fs.writeFileSync(this.configPath, JSON.stringify(config, null, 2));
-    } catch (err) {
-      console.error("Error saving config:", err);
+    const configDir = path.dirname(this.configPath);
+    if (!fs.existsSync(configDir)) {
+      fs.mkdirSync(configDir, { recursive: true });
     }
+    fs.writeFileSync(this.configPath, JSON.stringify(config, null, 2));
   }
 
+  /** Throws when the new config cannot be written. */
   public updateConfig(updates: Partial<Config>): Config {
-    try {
-      const currentConfig = this.loadConfig();
-      let provider: APIProvider =
-        updates.apiProvider && isValidProvider(updates.apiProvider)
-          ? updates.apiProvider
-          : currentConfig.apiProvider;
+    const currentConfig = this.loadConfig();
+    let provider: APIProvider =
+      updates.apiProvider && isValidProvider(updates.apiProvider)
+        ? updates.apiProvider
+        : currentConfig.apiProvider;
 
-      // Auto-detect provider based on API key format if a new key is provided without explicit provider
-      if (updates.apiKey && !updates.apiProvider) {
-        const trimmedKey = updates.apiKey.trim();
-        if (trimmedKey.startsWith("sk-ant-")) {
-          provider = "anthropic";
-          console.log("Auto-detected Anthropic API key format");
-        } else if (trimmedKey.startsWith("sk-")) {
-          provider =
-            currentConfig.apiProvider === "deepseek" ? "deepseek" : "openai";
-          console.log(`Using ${provider} API key format`);
-        } else {
-          provider = "gemini";
-          console.log("Using Gemini API key format (default)");
-        }
-        updates.apiProvider = provider;
+    // Auto-detect provider based on API key format if a new key is provided without explicit provider
+    if (updates.apiKey && !updates.apiProvider) {
+      const trimmedKey = updates.apiKey.trim();
+      if (trimmedKey.startsWith("sk-ant-")) {
+        provider = "anthropic";
+        console.log("Auto-detected Anthropic API key format");
+      } else if (trimmedKey.startsWith("sk-")) {
+        provider =
+          currentConfig.apiProvider === "deepseek" ? "deepseek" : "openai";
+        console.log(`Using ${provider} API key format`);
+      } else {
+        provider = "gemini";
+        console.log("Using Gemini API key format (default)");
       }
-
-      // If provider is changing, reset models to the configured defaults for that provider
-      if (updates.apiProvider && updates.apiProvider !== currentConfig.apiProvider) {
-        const defaults = PROVIDER_CONFIGS[provider].defaultModels;
-        updates.extractionModel = updates.extractionModel || defaults.extraction;
-        updates.solutionModel = updates.solutionModel || defaults.solution;
-        updates.debuggingModel = updates.debuggingModel || defaults.debugging;
-      }
-
-      if (updates.extractionModel !== undefined) {
-        updates.extractionModel = sanitizeModelForStage(
-          updates.extractionModel,
-          provider,
-          "extraction"
-        );
-      }
-      if (updates.solutionModel !== undefined) {
-        updates.solutionModel = sanitizeModelForStage(
-          updates.solutionModel,
-          provider,
-          "solution"
-        );
-      }
-      if (updates.debuggingModel !== undefined) {
-        updates.debuggingModel = sanitizeModelForStage(
-          updates.debuggingModel,
-          provider,
-          "debugging"
-        );
-      }
-
-      if (updates.customBaseUrl !== undefined) {
-        updates.customBaseUrl = normalizeBaseUrl(updates.customBaseUrl);
-      }
-
-      const newConfig: Config = { ...currentConfig, ...updates, apiProvider: provider };
-      this.saveConfig(newConfig);
-
-      if (
-        updates.apiKey !== undefined ||
-        updates.apiProvider !== undefined ||
-        updates.customBaseUrl !== undefined ||
-        updates.extractionModel !== undefined ||
-        updates.solutionModel !== undefined ||
-        updates.debuggingModel !== undefined ||
-        updates.language !== undefined
-      ) {
-        this.emit("config-updated", newConfig);
-      }
-
-      return newConfig;
-    } catch (error) {
-      console.error("Error updating config:", error);
-      return this.defaultConfig;
+      updates.apiProvider = provider;
     }
+
+    // If provider is changing, reset models to the configured defaults for that provider
+    if (updates.apiProvider && updates.apiProvider !== currentConfig.apiProvider) {
+      const defaults = PROVIDER_CONFIGS[provider].defaultModels;
+      updates.extractionModel = updates.extractionModel || defaults.extraction;
+      updates.solutionModel = updates.solutionModel || defaults.solution;
+      updates.debuggingModel = updates.debuggingModel || defaults.debugging;
+    }
+
+    if (updates.extractionModel !== undefined) {
+      updates.extractionModel = sanitizeModelForStage(
+        updates.extractionModel,
+        provider,
+        "extraction"
+      );
+    }
+    if (updates.solutionModel !== undefined) {
+      updates.solutionModel = sanitizeModelForStage(
+        updates.solutionModel,
+        provider,
+        "solution"
+      );
+    }
+    if (updates.debuggingModel !== undefined) {
+      updates.debuggingModel = sanitizeModelForStage(
+        updates.debuggingModel,
+        provider,
+        "debugging"
+      );
+    }
+
+    if (updates.customBaseUrl !== undefined) {
+      updates.customBaseUrl = normalizeBaseUrl(updates.customBaseUrl);
+    }
+
+    const newConfig: Config = { ...currentConfig, ...updates, apiProvider: provider };
+    this.saveConfig(newConfig);
+
+    if (
+      updates.apiKey !== undefined ||
+      updates.apiProvider !== undefined ||
+      updates.customBaseUrl !== undefined ||
+      updates.extractionModel !== undefined ||
+      updates.solutionModel !== undefined ||
+      updates.debuggingModel !== undefined ||
+      updates.language !== undefined
+    ) {
+      this.emit("config-updated", newConfig);
+    }
+
+    return newConfig;
   }
 
   public getResolvedApiKey(provider?: APIProvider): ResolvedApiKey {

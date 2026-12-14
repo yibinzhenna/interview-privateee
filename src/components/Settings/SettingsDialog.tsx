@@ -4,7 +4,7 @@ import {
   sanitizeQuestionType,
 } from "../../../electron/questionModes";
 import type { QuestionType } from "../../../electron/questionModes";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -169,6 +169,8 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
   const [questionType, setQuestionType] = useState<QuestionType>("coding");
   const [customBaseUrl, setCustomBaseUrl] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const saveErrorRef = useRef<HTMLParagraphElement>(null);
   const [isTestingKey, setIsTestingKey] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [sandboxed, setSandboxed] = useState<boolean | null>(null);
@@ -179,6 +181,11 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
       setOpen(externalOpen);
     }
   }, [externalOpen]);
+
+  useEffect(() => {
+    // Keep the error and the Save button in view when the dialog is scrolled.
+    saveErrorRef.current?.scrollIntoView({ block: "start" });
+  }, [saveError]);
 
   const handleOpenChange = (newOpen: boolean) => {
     setOpen(newOpen);
@@ -191,6 +198,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
     if (open) {
       setIsLoading(true);
       setKeyError(null);
+      setSaveError(null);
 
       window.electronAPI
         .getSandbox()
@@ -323,6 +331,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
 
     setIsLoading(true);
     setKeyError(null);
+    setSaveError(null);
     try {
       const result = await window.electronAPI.updateConfig({
         apiKey: trimmedKey,
@@ -337,12 +346,16 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
         ...(usesCustomEndpoint ? { customBaseUrl } : {}),
       });
 
-      if (result) {
-        handleOpenChange(false);
-        // No reload: the parts of the window that depend on settings re-read them on this event.
-        window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT));
-        showToast("Settings saved", "Your changes apply from the next question.", "success");
+      if (!result.success) {
+        const msg = result.error ?? "Failed to save settings.";
+        setSaveError(msg);
+        showToast("Settings not saved", msg, "error");
+        return;
       }
+      handleOpenChange(false);
+      // No reload: the parts of the window that depend on settings re-read them on this event.
+      window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT));
+      showToast("Settings saved", "Your changes apply from the next question.", "success");
     } catch (error) {
       console.error("Failed to save settings:", error);
       showToast("Error", "Failed to save settings", "error");
@@ -709,6 +722,11 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
             </span>
           </label>
         </div>
+        {saveError && (
+          <p ref={saveErrorRef} className="text-xs text-red-400" role="alert">
+            {saveError}
+          </p>
+        )}
         <DialogFooter className="flex justify-between sm:justify-between">
           <Button
             variant="outline"

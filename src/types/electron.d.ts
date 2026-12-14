@@ -187,7 +187,7 @@ export interface ElectronAPI {
     saveHistory?: boolean
     questionType?: import("../../electron/questionModes").QuestionType
     customBaseUrl?: string
-  }) => Promise<unknown>
+  }) => Promise<{ success: boolean; error?: string }>
   checkApiKey: () => Promise<boolean>
   validateApiKey: (
     apiKey: string,
