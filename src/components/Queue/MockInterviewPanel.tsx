@@ -111,8 +111,6 @@ const MockInterviewPanel = () => {
     event.preventDefault()
     if (!session || !draftText || busy) return
     const next: MockTurn[] = [...turns, { role: "candidate", text: draftText }]
-    setTurns(next)
-    setDraft("")
     void call(
       "replying",
       () =>
@@ -121,7 +119,10 @@ const MockInterviewPanel = () => {
           turns: next,
           minutesLeft: session.minutes - elapsed / 60
         }),
-      (reply) => setTurns([...next, { role: "interviewer", text: reply }])
+      (reply) => {
+        setTurns([...next, { role: "interviewer", text: reply }])
+        setDraft("")
+      }
     )
   }
 
@@ -257,7 +258,7 @@ const MockInterviewPanel = () => {
                 aria-label="Message to the interviewer"
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
-                readOnly={busy === "scoring"}
+                readOnly={busy === "scoring" || busy === "replying"}
                 placeholder="Ask a clarifying question, explain your approach, or paste your code."
                 maxLength={MAX_TURN_LENGTH}
                 rows={5}
