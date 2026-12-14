@@ -15,6 +15,7 @@ import {
 } from "./fakeModelServer";
 
 const repoRoot = path.resolve(__dirname, "..", "..");
+const rejectedQuestion = "Find a path through the rejected graph.";
 
 function parseClockSeconds(clock: string): number {
   const match = clock.match(/(\d+):(\d\d)/);
@@ -69,7 +70,10 @@ test("History updates the due count while the app is idle", async (t) => {
   }
 });
 test("a typed question is solved, checked against its example, and answers a follow-up", async () => {
-  const server = await startFakeModelServer({ scorecardDelayMs: 3000 });
+  const server = await startFakeModelServer({
+    scorecardDelayMs: 3000,
+    shouldFail: (prompt) => prompt.includes(rejectedQuestion)
+  });
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
   const config = {
     apiKey: "",
@@ -132,6 +136,20 @@ test("a typed question is solved, checked against its example, and answers a fol
     await page.getByLabel("Message to the interviewer").fill("return max(a, b, c)");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await page.getByText(INTERVIEWER_REPLY).waitFor();
+
+    await page.locator("#typed-question").fill(rejectedQuestion);
+    await page.getByRole("button", { name: "Solve", exact: true }).click();
+    await page.getByRole("button", { name: "Solve", exact: true }).waitFor();
+    assert.ok(server.prompts.some((prompt) => prompt.includes(rejectedQuestion)));
+    assert.equal(
+      await page.getByText(INTERVIEWER_REPLY).isVisible(),
+      true,
+      "typed Solve failure removed the mock interview transcript"
+    );
+    await page.getByText("return max(a, b, c)").waitFor();
+    await page.getByRole("timer").getByText(/^\d+:\d\d left$/).waitFor();
+    await page.getByRole("alert").filter({ hasText: "Test model rejected the question" }).waitFor();
+
     const draft = "It uses O(1) time and O(1) space.";
     await page.getByLabel("Message to the interviewer").fill(draft);
     const timer = page.getByRole("timer");

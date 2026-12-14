@@ -61,8 +61,8 @@ const electronAPI = {
       ipcRenderer.removeListener("reset-view", subscription)
     }
   },
-  onSolutionStart: (callback: () => void) => {
-    const subscription = () => callback()
+  onSolutionStart: (callback: (source?: "question") => void) => {
+    const subscription = (_: unknown, source?: "question") => callback(source)
     ipcRenderer.on(PROCESSING_EVENTS.INITIAL_START, subscription)
     return () => {
       ipcRenderer.removeListener(PROCESSING_EVENTS.INITIAL_START, subscription)

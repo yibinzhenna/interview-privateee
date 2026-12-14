@@ -81,6 +81,7 @@ export interface FakeModelServer {
 
 export interface FakeModelServerOptions {
   scorecardDelayMs?: number;
+  shouldFail?: (prompt: string) => boolean;
 }
 
 /** A local stand-in for an OpenAI-compatible model server, with canned answers. */
@@ -104,6 +105,11 @@ export async function startFakeModelServer(
       };
       const prompt = (body.messages ?? []).map((m) => textOf(m.content)).join("\n");
       prompts.push(prompt);
+      if (options.shouldFail?.(prompt)) {
+        res.writeHead(400, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: { message: "Test model rejected the question" } }));
+        return;
+      }
       const reply = replyFor(prompt);
       const delayMs = prompt.includes("writing up a coding interview") ? scorecardDelayMs : 0;
       const sendReply = () => {
