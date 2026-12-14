@@ -146,6 +146,11 @@ chmod +x stealth-run.sh
 
 **IMPORTANT**: The application window will be invisible by default! Use Ctrl+B (or Cmd+B on Mac) to toggle visibility.
 
+### Download for Windows
+
+Open the latest successful `main` run of [Build Windows executables](https://github.com/yibinzhenna/interview-privateee/actions/workflows/build-windows.yml).
+Under **Artifacts**, download **Windows-Installer** to install the app or **Windows-Portable** to run it without installing. Unzip the download and double-click the `.exe`. You do not need Node.js or npm.
+
 ### Building Distributable Packages
 
 To create installable packages for distribution:
@@ -159,7 +164,7 @@ npm run package-mac
 yarn package-mac
 ```
 
-**For Windows (Installer):**
+**For Windows (Installer and Portable):**
 ```bash
 # Using npm
 npm run package-win

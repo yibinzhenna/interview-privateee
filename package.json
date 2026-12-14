@@ -17,7 +17,7 @@
     "run-prod": "cross-env NODE_ENV=production electron ./dist-electron/main.js",
     "package": "npm run build && electron-builder build",
     "package-mac": "npm run build && electron-builder build --mac",
-    "package-win": "npm run build && electron-builder build --win"
+    "package-win": "npm run build && electron-builder build --win --publish never"
   },
   "build": {
     "appId": "com.chunginlee.interviewcoder",
@@ -73,16 +73,22 @@
     },
     "win": {
       "target": [
-        "nsis"
+        "nsis",
+        "portable"
       ],
       "icon": "assets/icons/win/icon.ico",
-      "artifactName": "${productName}-Windows-${version}.${ext}",
       "protocols": {
         "name": "interview-coder-protocol",
         "schemes": [
           "interview-coder"
         ]
       }
+    },
+    "nsis": {
+      "artifactName": "Interview-Coder-Windows-${version}-${arch}-Setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "Interview-Coder-Windows-${version}-${arch}-Portable.${ext}"
     },
     "linux": {
       "target": [
@@ -100,19 +106,10 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "ibttf",
-        "repo": "interview-coder",
+        "owner": "yibinzhenna",
+        "repo": "interview-privateee",
         "private": false,
         "releaseType": "release"
-      }
-    ],
-    "extraResources": [
-      {
-        "from": ".env",
-        "to": ".env",
-        "filter": [
-          "**/*"
-        ]
       }
     ],
     "extraMetadata": {
