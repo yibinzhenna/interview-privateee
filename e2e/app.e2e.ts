@@ -52,7 +52,24 @@ test("the workspace title bar quits the app", async (t) => {
     const page = await app.firstWindow();
     await page.getByRole("button", { name: "Mock interview", exact: true }).waitFor();
     await page.getByRole("button", { name: "Minimize window", exact: true }).waitFor();
-    await page.getByRole("button", { name: "Maximize window", exact: true }).waitFor();
+    const maximize = page.getByRole("button", { name: "Maximize window", exact: true });
+    const titleBar = page.getByRole("banner");
+    const dragRegion = () => titleBar.evaluate((bar) =>
+      getComputedStyle(bar).getPropertyValue("-webkit-app-region")
+    );
+    await maximize.waitFor();
+    assert.equal(await dragRegion(), "drag");
+
+    if (process.platform === "win32") {
+      await maximize.click();
+      const restore = page.getByRole("button", { name: "Restore window", exact: true });
+      await restore.waitFor();
+      assert.notEqual(await dragRegion(), "drag");
+      await restore.click();
+      await maximize.waitFor();
+      assert.equal(await dragRegion(), "drag");
+    }
+
     await Promise.all([
       app.waitForEvent("close", { timeout: 5_000 }),
       page.getByRole("button", { name: "Close window", exact: true }).click()

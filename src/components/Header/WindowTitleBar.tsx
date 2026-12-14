@@ -1,5 +1,6 @@
 import { CodeXml, Copy, Minus, Square, X } from "lucide-react"
 import { useEffect, useState } from "react"
+import { isWindows } from "../../utils/platform"
 
 export function WindowTitleBar() {
   const [maximized, setMaximized] = useState(false)
@@ -11,9 +12,10 @@ export function WindowTitleBar() {
   }, [])
 
   const resizeLabel = maximized ? "Restore window" : "Maximize window"
+  const dragRegion = isWindows && maximized ? "" : "window-title-bar"
 
   return (
-    <header className="window-title-bar flex h-11 shrink-0 items-center justify-between gap-4 border-b border-white/10 bg-white/[0.04] pl-4 pr-2 text-white">
+    <header className={`${dragRegion} flex h-11 shrink-0 select-none items-center justify-between gap-4 border-b border-white/10 bg-white/[0.04] pl-4 pr-2 text-white`}>
       <div className="flex items-center gap-2.5">
         <span className="grid h-6 w-6 place-items-center rounded-md bg-indigo-400/20 text-indigo-200">
           <CodeXml size={15} aria-hidden="true" />
