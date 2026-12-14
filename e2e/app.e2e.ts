@@ -155,6 +155,65 @@ test("History updates the due count while the app is idle", async (t) => {
     await app.close();
   }
 });
+test("retrying a failed mock interview reply keeps one candidate turn", async (t) => {
+  const message = "Can the inputs be negative?";
+  const isReplyPrompt = (prompt: string) => prompt.includes("running a coding interview");
+  let replyAttempts = 0;
+  const server = await startFakeModelServer({
+    shouldFail: (prompt) => isReplyPrompt(prompt) && ++replyAttempts === 1
+  });
+  t.after(() => server.close());
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(home, "config.json"), JSON.stringify({
+    apiProvider: "custom",
+    customBaseUrl: server.baseUrl,
+    extractionModel: FAKE_MODEL,
+    solutionModel: FAKE_MODEL
+  }));
+
+  const app = await launchApp(home);
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "Mock interview", exact: true }).click();
+    await page.getByRole("button", { name: "Start interview" }).click();
+    await page.getByText(MOCK_PROBLEM.statement).waitFor();
+
+    const reply = page.getByLabel("Message to the interviewer");
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    const candidateTurn = page.locator("pre").and(page.getByText(message, { exact: true }));
+    await reply.fill(message);
+    await send.click();
+    await page.getByRole("alert").filter({ hasText: "Test model rejected the question" }).waitFor();
+    const failedDraft = await reply.inputValue();
+    const failedTranscriptTurns = await candidateTurn.count();
+
+    // Reproduce re-entering the same message if the failed send cleared it.
+    if (failedDraft === "") await reply.fill(message);
+    await send.click();
+    await page.getByText(INTERVIEWER_REPLY).waitFor();
+
+    const replyPrompts = server.prompts.filter(isReplyPrompt);
+    assert.deepEqual({
+      failedDraft,
+      failedTranscriptTurns,
+      sentDraft: await reply.inputValue(),
+      sentTranscriptTurns: await candidateTurn.count(),
+      providerCandidateTurns: replyPrompts.map(
+        (prompt) => prompt.split(`CANDIDATE: ${message}`).length - 1
+      )
+    }, {
+      failedDraft: message,
+      failedTranscriptTurns: 0,
+      sentDraft: "",
+      sentTranscriptTurns: 1,
+      providerCandidateTurns: [1, 1]
+    });
+  } finally {
+    await app.close();
+  }
+});
+
 test("a typed question is solved, checked against its example, and answers a follow-up", async () => {
   const server = await startFakeModelServer({
     scorecardDelayMs: 3000,
