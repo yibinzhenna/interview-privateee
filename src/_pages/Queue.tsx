@@ -7,6 +7,7 @@ import QuestionBox from "../components/Queue/QuestionBox"
 import MockInterviewPanel from "../components/Queue/MockInterviewPanel"
 
 import { useToast } from "../contexts/toast"
+import { getWindowContentDimensions } from "../lib/windowDimensions"
 import { Screenshot } from "../types/screenshots"
 
 async function fetchScreenshots(): Promise<Screenshot[]> {
@@ -74,15 +75,9 @@ const Queue: React.FC<QueueProps> = ({
     // Height update logic
     const updateDimensions = () => {
       if (contentRef.current) {
-        let contentHeight = contentRef.current.scrollHeight
-        const contentWidth = contentRef.current.scrollWidth
-        if (isTooltipVisible) {
-          contentHeight += tooltipHeight
-        }
-        window.electronAPI.updateContentDimensions({
-          width: contentWidth,
-          height: contentHeight
-        })
+        window.electronAPI.updateContentDimensions(
+          getWindowContentDimensions(contentRef.current, isTooltipVisible ? tooltipHeight : 0)
+        )
       }
     }
 

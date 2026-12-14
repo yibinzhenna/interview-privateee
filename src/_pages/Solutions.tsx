@@ -12,6 +12,7 @@ import CoachPanel from "../components/Solutions/CoachPanel"
 import SolutionExplorer from "../components/Solutions/SolutionExplorer"
 import Debug from "./Debug"
 import { useToast } from "../contexts/toast"
+import { getWindowContentDimensions } from "../lib/windowDimensions"
 import { COMMAND_KEY } from "../utils/platform"
 import {
   QUESTION_MODES,
@@ -325,15 +326,9 @@ const Solutions: React.FC<SolutionsProps> = ({
     // Height update logic
     const updateDimensions = () => {
       if (contentRef.current) {
-        let contentHeight = contentRef.current.scrollHeight
-        const contentWidth = contentRef.current.scrollWidth
-        if (isTooltipVisible) {
-          contentHeight += tooltipHeight
-        }
-        window.electronAPI.updateContentDimensions({
-          width: contentWidth,
-          height: contentHeight
-        })
+        window.electronAPI.updateContentDimensions(
+          getWindowContentDimensions(contentRef.current, isTooltipVisible ? tooltipHeight : 0)
+        )
       }
     }
 

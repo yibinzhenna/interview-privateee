@@ -7,6 +7,7 @@ import SolutionCommands from "../components/Solutions/SolutionCommands"
 import { Screenshot } from "../types/screenshots"
 import { ComplexitySection, ContentSection } from "./Solutions"
 import { useToast } from "../contexts/toast"
+import { getWindowContentDimensions } from "../lib/windowDimensions"
 
 const CodeSection = ({
   code,
@@ -213,15 +214,9 @@ const Debug: React.FC<DebugProps> = ({
     // Set up resize observer
     const updateDimensions = () => {
       if (contentRef.current) {
-        let contentHeight = contentRef.current.scrollHeight
-        const contentWidth = contentRef.current.scrollWidth
-        if (tooltipVisible) {
-          contentHeight += tooltipHeight
-        }
-        window.electronAPI.updateContentDimensions({
-          width: contentWidth,
-          height: contentHeight
-        })
+        window.electronAPI.updateContentDimensions(
+          getWindowContentDimensions(contentRef.current, tooltipVisible ? tooltipHeight : 0)
+        )
       }
     }
 

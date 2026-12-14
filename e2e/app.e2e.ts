@@ -39,7 +39,7 @@ function launchApp(home: string) {
   });
 }
 
-test("the workspace title bar quits the app", async (t) => {
+test("the workspace fits resized content and the title bar can quit the app", async (t) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   fs.writeFileSync(path.join(home, "config.json"), JSON.stringify({
@@ -50,7 +50,8 @@ test("the workspace title bar quits the app", async (t) => {
   const app = await launchApp(home);
   try {
     const page = await app.firstWindow();
-    await page.getByRole("button", { name: "Mock interview", exact: true }).waitFor();
+    const mockInterview = page.getByRole("button", { name: "Mock interview", exact: true });
+    await mockInterview.waitFor();
     await page.getByRole("button", { name: "Minimize window", exact: true }).waitFor();
     const maximize = page.getByRole("button", { name: "Maximize window", exact: true });
     const titleBar = page.getByRole("banner");
@@ -69,6 +70,23 @@ test("the workspace title bar quits the app", async (t) => {
       await maximize.waitFor();
       assert.equal(await dragRegion(), "drag");
     }
+
+    const question = page.locator("#typed-question");
+    const originalHeight = await page.evaluate(() => window.innerHeight);
+    await question.evaluate((el) => {
+      el.style.height = `${Math.min(570, screen.availHeight - 270)}px`;
+    });
+    await page.waitForFunction((height) => window.innerHeight > height, originalHeight);
+    const { actionBottom, viewportBottom, scrollTop } = await mockInterview.evaluate((button) => {
+      const viewport = button.closest("main")!;
+      return {
+        actionBottom: button.getBoundingClientRect().bottom,
+        viewportBottom: viewport.getBoundingClientRect().bottom,
+        scrollTop: viewport.scrollTop
+      };
+    });
+    assert.ok(actionBottom <= viewportBottom, "The mock interview button should fit without scrolling");
+    assert.equal(scrollTop, 0);
 
     await Promise.all([
       app.waitForEvent("close", { timeout: 5_000 }),
