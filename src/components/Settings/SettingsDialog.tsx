@@ -4,7 +4,7 @@ import {
   sanitizeQuestionType,
 } from "../../../electron/questionModes";
 import type { QuestionType } from "../../../electron/questionModes";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -98,6 +98,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
   const [customBaseUrl, setCustomBaseUrl] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const saveErrorRef = useRef<HTMLParagraphElement>(null);
   const [isTestingKey, setIsTestingKey] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [sandboxed, setSandboxed] = useState<boolean | null>(null);
@@ -108,6 +109,11 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
       setOpen(externalOpen);
     }
   }, [externalOpen]);
+
+  useEffect(() => {
+    // Keep the error and the Save button in view when the dialog is scrolled.
+    saveErrorRef.current?.scrollIntoView({ block: "start" });
+  }, [saveError]);
 
   const handleOpenChange = (newOpen: boolean) => {
     setOpen(newOpen);
@@ -692,7 +698,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
           </label>
         </div>
         {saveError && (
-          <p className="text-xs text-red-400" role="alert">
+          <p ref={saveErrorRef} className="text-xs text-red-400" role="alert">
             {saveError}
           </p>
         )}
