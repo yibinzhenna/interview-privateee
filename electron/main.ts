@@ -404,7 +404,7 @@ function hideMainWindow(): void {
 
 function showMainWindow(): void {
   if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-    if (state.windowPosition && state.windowSize) {
+    if (!state.mainWindow.isMaximized() && state.windowPosition && state.windowSize) {
       state.mainWindow.setBounds({
         ...state.windowPosition,
         ...state.windowSize
