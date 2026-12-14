@@ -253,6 +253,71 @@ test("History updates the due count while the app is idle", async (t) => {
     await app.close();
   }
 });
+
+test("deleting all saved history requires explicit confirmation", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(home, "config.json"), JSON.stringify({
+    apiProvider: "custom",
+    customBaseUrl: "http://127.0.0.1:1/v1"
+  }));
+  const saved = ["Reverse a string.", "Find the maximum."].map((problem_statement) =>
+    createEntry({ problem_statement }, "python", "pass", Date.now())
+  );
+  const historyPath = path.join(home, "history.json");
+  const savedHistory = JSON.stringify(saved);
+  fs.writeFileSync(historyPath, savedHistory);
+
+  const app = await launchApp(home);
+  try {
+    const page = await app.firstWindow();
+    const showHistory = page.getByRole("button", { name: /^History \(/ });
+    const hideHistory = page.getByRole("button", { name: "Hide history", exact: true });
+    const deleteAll = page.getByRole("button", { name: "Delete all history", exact: true });
+    const confirm = page.getByRole("button", { name: "Confirm delete all", exact: true });
+    const cancel = page.getByRole("button", { name: "Cancel", exact: true });
+
+    await showHistory.click();
+    await deleteAll.click();
+    await confirm.waitFor();
+    await cancel.waitFor();
+    assert.equal(fs.readFileSync(historyPath, "utf8"), savedHistory);
+
+    await cancel.click();
+    await deleteAll.waitFor();
+    await confirm.waitFor({ state: "hidden" });
+    assert.equal(fs.readFileSync(historyPath, "utf8"), savedHistory);
+
+    await deleteAll.click();
+    await hideHistory.click();
+    await showHistory.click();
+    await deleteAll.waitFor();
+    await confirm.waitFor({ state: "hidden" });
+
+    await deleteAll.click();
+    await confirm.click();
+    await hideHistory.waitFor({ state: "hidden" });
+    assert.equal(fs.existsSync(historyPath), false);
+    assert.equal(await showHistory.count(), 0);
+
+    fs.writeFileSync(historyPath, savedHistory);
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler("clear-history");
+      ipcMain.handle("clear-history", () => ({ success: false, error: "Could not update your history." }));
+    });
+    await page.reload();
+    await showHistory.click();
+    await deleteAll.click();
+    await confirm.click();
+    await page.getByRole("alert").filter({ hasText: "Could not update your history." }).waitFor();
+    await deleteAll.waitFor();
+    await confirm.waitFor({ state: "hidden" });
+    assert.equal(fs.readFileSync(historyPath, "utf8"), savedHistory);
+  } finally {
+    await app.close();
+  }
+});
+
 test("retrying a failed mock interview reply keeps one candidate turn", async (t) => {
   const message = "Can the inputs be negative?";
   const isReplyPrompt = (prompt: string) => prompt.includes("running a coding interview");

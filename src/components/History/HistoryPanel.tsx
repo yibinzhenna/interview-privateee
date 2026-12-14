@@ -16,6 +16,7 @@ const HistoryPanel = () => {
   const [entries, setEntries] = useState<HistoryEntry[]>([])
   const [now, setNow] = useState(Date.now)
   const [open, setOpen] = useState(false)
+  const [confirmingDeleteAll, setConfirmingDeleteAll] = useState(false)
   const [openEntry, setOpenEntry] = useState<string | null>(null)
   const [visible, setVisible] = useState(PAGE_SIZE)
   const [error, setError] = useState<string | null>(null)
@@ -51,6 +52,10 @@ const HistoryPanel = () => {
   useEffect(() => {
     load()
   }, [])
+
+  useEffect(() => {
+    if (entries.length === 0) setConfirmingDeleteAll(false)
+  }, [entries.length])
 
   useEffect(() => {
     const nextDueAt = entries.reduce(
@@ -90,6 +95,7 @@ const HistoryPanel = () => {
         type="button"
         onClick={() => {
           if (!open) load()
+          else setConfirmingDeleteAll(false)
           setOpen(!open)
         }}
         className={buttonClass}
@@ -203,11 +209,23 @@ const HistoryPanel = () => {
           </button>
           <button
             type="button"
-            onClick={() => run(() => window.electronAPI.clearHistory())}
-            className={buttonClass}
+            onClick={() => setConfirmingDeleteAll(!confirmingDeleteAll)}
+            className={`${buttonClass} min-w-28${confirmingDeleteAll ? " mr-2" : ""}`}
           >
-            Delete all history
+            {confirmingDeleteAll ? "Cancel" : "Delete all history"}
           </button>
+          {confirmingDeleteAll && (
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmingDeleteAll(false)
+                run(() => window.electronAPI.clearHistory())
+              }}
+              className={buttonClass}
+            >
+              Confirm delete all
+            </button>
+          )}
           {exported && <p className="text-gray-300 break-all">{exported}</p>}
         </div>
       )}
