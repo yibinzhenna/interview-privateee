@@ -27,7 +27,14 @@ export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
   })
 
   ipcMain.handle("update-config", (_event, updates) => {
-    return configHelper.updateConfig(updates);
+    try {
+      configHelper.updateConfig(updates);
+      return { success: true };
+    } catch (error) {
+      console.error("Error saving config:", error);
+      const reason = error instanceof Error ? error.message : String(error);
+      return { success: false, error: `Could not write your settings to disk (${reason}).` };
+    }
   })
 
   ipcMain.handle("check-api-key", () => {

@@ -97,6 +97,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
   const [questionType, setQuestionType] = useState<QuestionType>("coding");
   const [customBaseUrl, setCustomBaseUrl] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [isTestingKey, setIsTestingKey] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [sandboxed, setSandboxed] = useState<boolean | null>(null);
@@ -119,6 +120,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
     if (open) {
       setIsLoading(true);
       setKeyError(null);
+      setSaveError(null);
 
       window.electronAPI
         .getSandbox()
@@ -251,6 +253,7 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
 
     setIsLoading(true);
     setKeyError(null);
+    setSaveError(null);
     try {
       const result = await window.electronAPI.updateConfig({
         apiKey: trimmedKey,
@@ -265,12 +268,16 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
         ...(usesCustomEndpoint ? { customBaseUrl } : {}),
       });
 
-      if (result) {
-        handleOpenChange(false);
-        // No reload: the parts of the window that depend on settings re-read them on this event.
-        window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT));
-        showToast("Settings saved", "Your changes apply from the next question.", "success");
+      if (!result.success) {
+        const msg = result.error ?? "Failed to save settings.";
+        setSaveError(msg);
+        showToast("Settings not saved", msg, "error");
+        return;
       }
+      handleOpenChange(false);
+      // No reload: the parts of the window that depend on settings re-read them on this event.
+      window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT));
+      showToast("Settings saved", "Your changes apply from the next question.", "success");
     } catch (error) {
       console.error("Failed to save settings:", error);
       showToast("Error", "Failed to save settings", "error");
@@ -684,6 +691,11 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
             </span>
           </label>
         </div>
+        {saveError && (
+          <p className="text-xs text-red-400" role="alert">
+            {saveError}
+          </p>
+        )}
         <DialogFooter className="flex justify-between sm:justify-between">
           <Button
             variant="outline"

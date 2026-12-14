@@ -125,6 +125,42 @@ test("the workspace fits resized content and the title bar can quit the app", as
   }
 });
 
+test("Settings reports a failed save and keeps the edits", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
+  const configPath = path.join(home, "config.json");
+  fs.writeFileSync(configPath, JSON.stringify({
+    apiProvider: "custom",
+    customBaseUrl: "http://127.0.0.1:1/v1",
+    questionType: "coding"
+  }));
+  fs.chmodSync(configPath, 0o444);
+  t.after(() => {
+    fs.chmodSync(configPath, 0o644);
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+
+  const app = await launchApp(home);
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "Mock interview", exact: true }).waitFor();
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].webContents.send("show-settings-dialog");
+    });
+    const questionType = page.getByLabel("Question type");
+    await questionType.selectOption("sql");
+    await page.getByRole("button", { name: "Save Settings" }).click();
+
+    const toastTitle = page.getByText(/^Settings (not )?saved$/).first();
+    await toastTitle.waitFor();
+    assert.equal(await toastTitle.textContent(), "Settings not saved");
+    await page.getByRole("alert").filter({ hasText: "Could not write your settings to disk" }).waitFor();
+    assert.equal(await questionType.inputValue(), "sql", "the dialog stays open with the edit");
+    assert.equal(JSON.parse(fs.readFileSync(configPath, "utf8")).questionType, "coding");
+  } finally {
+    await app.close();
+  }
+});
+
 test("History updates the due count while the app is idle", async (t) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
