@@ -74,6 +74,78 @@ interface SettingsDialogProps {
   onOpenChange?: (open: boolean) => void;
 }
 
+interface SettingsRadioGroupProps<Value extends string> {
+  labelledBy: string;
+  className: string;
+  labelClassName: string;
+  options: readonly { value: Value; label: string; description: string }[];
+  value: Value;
+  onChange: (value: Value) => void;
+}
+
+function SettingsRadioGroup<Value extends string>({
+  labelledBy,
+  className,
+  labelClassName,
+  options,
+  value,
+  onChange,
+}: SettingsRadioGroupProps<Value>) {
+  const tabStop = options.some((option) => option.value === value) ? value : options[0]?.value;
+
+  return (
+    <div role="radiogroup" aria-labelledby={labelledBy} className={className}>
+      {options.map((option, index) => {
+        const selected = option.value === value;
+        const descriptionId = `${labelledBy}-option-${index}`;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            aria-label={option.label}
+            aria-describedby={descriptionId}
+            tabIndex={option.value === tabStop ? 0 : -1}
+            className={`block w-full p-2 rounded-lg text-left cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300 ${
+              selected
+                ? "bg-white/10 border border-white/20"
+                : "bg-black/30 border border-white/5 hover:bg-white/5"
+            }`}
+            onClick={() => onChange(option.value)}
+            onKeyDown={(event) => {
+              const { key } = event;
+              const step =
+                key === "ArrowRight" || key === "ArrowDown" ? 1 :
+                key === "ArrowLeft" || key === "ArrowUp" ? -1 : 0;
+              if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
+              event.preventDefault();
+              const nextIndex = (index + step + options.length) % options.length;
+              onChange(options[nextIndex].value);
+              event.currentTarget.parentElement?.querySelectorAll("button")[nextIndex]?.focus();
+            }}
+          >
+            <span className="flex items-center gap-2">
+              <span className={`w-3 h-3 rounded-full shrink-0 ${selected ? "bg-white" : "bg-white/20"}`} />
+              <span>
+                <span className={`block font-medium text-white ${labelClassName}`}>{option.label}</span>
+                <span id={descriptionId} className="block text-xs text-white/60">{option.description}</span>
+              </span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const providerOptions = SUPPORTED_PROVIDERS.map((providerId) => ({
+  value: providerId,
+  label: PROVIDER_CONFIGS[providerId].displayName,
+  description: PROVIDER_CONFIGS[providerId].subtitle,
+}));
+
 export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDialogProps) {
   const [open, setOpen] = useState(externalOpen || false);
   const [apiKey, setApiKey] = useState("");
@@ -324,36 +396,15 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
         <div className="space-y-4 py-4">
           {/* API Provider Selection */}
           <div className="space-y-2">
-            <label className="text-sm font-medium text-white">API Provider</label>
-            <div className="grid grid-cols-2 gap-2">
-              {SUPPORTED_PROVIDERS.map((providerId) => {
-                const cfg = PROVIDER_CONFIGS[providerId];
-                const isSelected = apiProvider === providerId;
-                return (
-                  <div
-                    key={providerId}
-                    className={`p-2 rounded-lg cursor-pointer transition-colors ${
-                      isSelected
-                        ? "bg-white/10 border border-white/20"
-                        : "bg-black/30 border border-white/5 hover:bg-white/5"
-                    }`}
-                    onClick={() => handleProviderChange(providerId)}
-                  >
-                    <div className="flex items-center gap-2">
-                      <div
-                        className={`w-3 h-3 rounded-full shrink-0 ${
-                          isSelected ? "bg-white" : "bg-white/20"
-                        }`}
-                      />
-                      <div className="flex flex-col">
-                        <p className="font-medium text-white text-sm">{cfg.displayName}</p>
-                        <p className="text-xs text-white/60">{cfg.subtitle}</p>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <span id="settings-api-provider" className="text-sm font-medium text-white">API Provider</span>
+            <SettingsRadioGroup
+              labelledBy="settings-api-provider"
+              className="grid grid-cols-2 gap-2"
+              labelClassName="text-sm"
+              options={providerOptions}
+              value={apiProvider}
+              onChange={handleProviderChange}
+            />
           </div>
 
           {usesCustomEndpoint && (
@@ -515,13 +566,14 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
           </div>
 
           <div className="space-y-4 mt-4">
-            <label className="text-sm font-medium text-white">AI Model Selection</label>
+            <span className="text-sm font-medium text-white">AI Model Selection</span>
             <p className="text-xs text-white/60 -mt-3 mb-2">
               Select which models to use for each stage of the process
             </p>
 
             {modelCategories.map((category) => {
               const models = getModelsForStage(apiProvider, category.stage);
+              const labelId = `settings-${category.key}`;
               const stageValue =
                 category.key === "extractionModel"
                   ? extractionModel
@@ -537,9 +589,9 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
 
               return (
                 <div key={category.key} className="mb-4">
-                  <label className="text-sm font-medium text-white mb-1 block">
+                  <span id={labelId} className="text-sm font-medium text-white mb-1 block">
                     {category.title}
-                  </label>
+                  </span>
                   <p className="text-xs text-white/60 mb-2">{category.description}</p>
 
                   {usesCustomEndpoint && (
@@ -553,47 +605,20 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
                     />
                   )}
 
-                  <div className="space-y-2">
-                    {models.map((m) => {
-                      const currentValue =
-                        category.key === "extractionModel"
-                          ? extractionModel
-                          : category.key === "solutionModel"
-                          ? solutionModel
-                          : debuggingModel;
-
-                      const setValue =
-                        category.key === "extractionModel"
-                          ? setExtractionModel
-                          : category.key === "solutionModel"
-                          ? setSolutionModel
-                          : setDebuggingModel;
-
-                      return (
-                        <div
-                          key={m.id}
-                          className={`p-2 rounded-lg cursor-pointer transition-colors ${
-                            currentValue === m.id
-                              ? "bg-white/10 border border-white/20"
-                              : "bg-black/30 border border-white/5 hover:bg-white/5"
-                          }`}
-                          onClick={() => setValue(m.id)}
-                        >
-                          <div className="flex items-center gap-2">
-                            <div
-                              className={`w-3 h-3 rounded-full shrink-0 ${
-                                currentValue === m.id ? "bg-white" : "bg-white/20"
-                              }`}
-                            />
-                            <div>
-                              <p className="font-medium text-white text-xs">{m.name}</p>
-                              <p className="text-xs text-white/60">{m.description}</p>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  {models.length > 0 && (
+                    <SettingsRadioGroup
+                      labelledBy={labelId}
+                      className="space-y-2"
+                      labelClassName="text-xs"
+                      options={models.map((model) => ({
+                        value: model.id,
+                        label: model.name,
+                        description: model.description,
+                      }))}
+                      value={stageValue}
+                      onChange={setStageValue}
+                    />
+                  )}
                 </div>
               );
             })}
