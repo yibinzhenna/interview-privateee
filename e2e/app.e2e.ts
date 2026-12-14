@@ -39,6 +39,68 @@ function launchApp(home: string) {
   });
 }
 
+test("Settings provider and model choices work from the keyboard", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(home, "config.json"), JSON.stringify({ apiProvider: "openai" }));
+
+  const app = await launchApp(home);
+  try {
+    const page = await app.firstWindow();
+    const settings = page.getByRole("dialog", { name: "API Settings" });
+    await settings.waitFor();
+
+    const provider = settings.getByRole("radiogroup", { name: "API Provider" });
+    const apiKey = settings.getByLabel("OpenAI API Key", { exact: true });
+    await apiKey.focus();
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await provider.getByRole("radio", { name: "OpenAI", checked: true })
+      .evaluate((option) => option === document.activeElement && option.matches(":focus-visible")), true);
+
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await provider.getByRole("radio", { name: "Local / Custom", checked: true })
+      .evaluate((option) => option === document.activeElement), true);
+    await settings.getByLabel("Base URL").waitFor();
+    assert.equal(await settings.getByRole("radiogroup", { name: "Problem Extraction" }).count(), 0);
+
+    // Focus unchecked items directly to exercise activation separately from arrow selection.
+    await provider.getByRole("radio", { name: "Gemini", checked: false }).focus();
+    await page.keyboard.press("Enter");
+    await provider.getByRole("radio", { name: "Gemini", checked: true }).waitFor();
+    await provider.getByRole("radio", { name: "OpenAI", checked: false }).focus();
+    await page.keyboard.press("Space");
+    await provider.getByRole("radio", { name: "OpenAI", checked: true }).waitFor();
+    await page.keyboard.press("Tab");
+    assert.equal(await apiKey.evaluate((input) => input === document.activeElement), true);
+
+    const extraction = settings.getByRole("radiogroup", { name: "Problem Extraction" });
+    const solution = settings.getByRole("radiogroup", { name: "Solution Generation" });
+    await settings.getByRole("button", { name: "API Keys", exact: true }).focus();
+    await page.keyboard.press("Tab");
+    assert.equal(await extraction.getByRole("radio", { name: "gpt-4o", exact: true, checked: true })
+      .evaluate((option) => option === document.activeElement && option.matches(":focus-visible")), true);
+
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await extraction.getByRole("radio", { name: "gpt-4o-mini", checked: true })
+      .evaluate((option) => option === document.activeElement), true);
+    await page.keyboard.press("Tab");
+    assert.equal(await solution.getByRole("radio", { name: "gpt-4o", exact: true, checked: true })
+      .evaluate((option) => option === document.activeElement), true);
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await extraction.getByRole("radio", { name: "gpt-4o-mini", checked: true })
+      .evaluate((option) => option === document.activeElement), true);
+
+    await extraction.getByRole("radio", { name: "gpt-4o", exact: true, checked: false }).focus();
+    await page.keyboard.press("Enter");
+    await extraction.getByRole("radio", { name: "gpt-4o", exact: true, checked: true }).waitFor();
+    await extraction.getByRole("radio", { name: "gpt-4o-mini", checked: false }).focus();
+    await page.keyboard.press("Space");
+    await extraction.getByRole("radio", { name: "gpt-4o-mini", checked: true }).waitFor();
+  } finally {
+    await app.close();
+  }
+});
+
 test("the workspace fits resized content and the title bar can quit the app", async (t) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
