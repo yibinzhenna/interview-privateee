@@ -361,48 +361,36 @@ If you include code examples, use proper markdown code blocks with language spec
 export function parseSolutionResponse(responseContent: string): FormattedSolution {
   const codeMatch = responseContent.match(/```(?:\w+)?\s*([\s\S]*?)```/);
   const code = codeMatch ? codeMatch[1].trim() : responseContent;
-
-  const thoughtsRegex =
-    /(?:Thoughts:|Key Insights:|Reasoning:|Approach:)([\s\S]*?)(?:Time complexity:|$)/i;
-  const thoughtsMatch = responseContent.match(thoughtsRegex);
-  let thoughts: string[] = [];
-
-  if (thoughtsMatch && thoughtsMatch[1]) {
-    const bulletPoints = thoughtsMatch[1].match(
-      /(?:^|\n)\s*(?:[-*•]|\d+\.)\s*(.*)/g
-    );
-    if (bulletPoints) {
-      thoughts = bulletPoints
-        .map((point) => point.replace(/^\s*(?:[-*•]|\d+\.)\s*/, "").trim())
-        .filter(Boolean);
-    } else {
-      thoughts = thoughtsMatch[1]
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean);
-    }
-  }
-
-  const timeComplexityPattern =
-    /Time complexity:?\s*([^\n]+(?:\n[^\n]+)*?)(?=\n\s*(?:\d+[.)]\s*)?[*#\s]*Space complexity|$)/i;
-  const spaceComplexityPattern =
-    /Space complexity:?\s*([^\n]+(?:\n[^\n]+)*?)(?=\n\s*[A-Z]|$)/i;
+  const outsideCode = codeMatch ? responseContent.replace(codeMatch[0], "\n") : responseContent;
+  const headingPattern =
+    /^[ \t]*(?:#{1,6}[ \t]+)?(?:(?:\d+[.)]|[-*+])[ \t]+)?(\*{1,3}|_{1,3})?((?:Your[ \t]+)?Thoughts|Key Insights|Reasoning|Approach|(?:Time|Space)[ \t]+complexity|Complexity)(?::\1|\1:|\1(?=[ \t]*\r?$|[ \t]+[*_]*O\())/gim;
+  const headings = [...outsideCode.matchAll(headingPattern)];
+  const sectionText = (title: RegExp) => {
+    const index = headings.findIndex(([, , heading]) => title.test(heading));
+    if (index === -1) return "";
+    const heading = headings[index];
+    return outsideCode.slice(heading.index + heading[0].length, headings[index + 1]?.index).trim();
+  };
+  const thoughts = sectionText(/thoughts|key insights|reasoning|approach/i)
+    .split("\n")
+    .map((line) => line.trim().replace(/^(?:(?:[-*+]|\d+[.)])[ \t]+|•[ \t]*)/, ""))
+    .filter(Boolean);
 
   let timeComplexity =
     "O(n) - Linear time complexity because we only iterate through the array once. Each element is processed exactly one time, and the hashmap lookups are O(1) operations.";
   let spaceComplexity =
     "O(n) - Linear space complexity because we store elements in the hashmap. In the worst case, we might need to store all elements before finding the solution pair.";
 
-  const timeMatch = responseContent.match(timeComplexityPattern);
-  if (timeMatch && timeMatch[1]) {
-    timeComplexity = timeMatch[1].trim();
+  const timeText = sectionText(/^time\b/i);
+  if (timeText) {
+    timeComplexity = timeText;
     if (!timeComplexity.match(/O\([^)]+\)/i)) {
       timeComplexity = `O(n) - ${timeComplexity}`;
     } else if (
       !timeComplexity.includes("-") &&
       !timeComplexity.includes("because")
     ) {
-      const notationMatch = timeComplexity.match(/O\([^)]+\)/i);
+      const notationMatch = timeComplexity.match(/^O\([^)]+\)/i);
       if (notationMatch) {
         const notation = notationMatch[0];
         const rest = timeComplexity.replace(notation, "").trim();
@@ -411,16 +399,16 @@ export function parseSolutionResponse(responseContent: string): FormattedSolutio
     }
   }
 
-  const spaceMatch = responseContent.match(spaceComplexityPattern);
-  if (spaceMatch && spaceMatch[1]) {
-    spaceComplexity = spaceMatch[1].trim();
+  const spaceText = sectionText(/^space\b/i);
+  if (spaceText) {
+    spaceComplexity = spaceText;
     if (!spaceComplexity.match(/O\([^)]+\)/i)) {
       spaceComplexity = `O(n) - ${spaceComplexity}`;
     } else if (
       !spaceComplexity.includes("-") &&
       !spaceComplexity.includes("because")
     ) {
-      const notationMatch = spaceComplexity.match(/O\([^)]+\)/i);
+      const notationMatch = spaceComplexity.match(/^O\([^)]+\)/i);
       if (notationMatch) {
         const notation = notationMatch[0];
         const rest = spaceComplexity.replace(notation, "").trim();
