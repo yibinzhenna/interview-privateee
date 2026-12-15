@@ -152,15 +152,8 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
   const [apiProvider, setApiProvider] = useState<APIProvider>("openai");
   const [savedProvider, setSavedProvider] = useState<APIProvider>("openai");
   const [savedApiKey, setSavedApiKey] = useState("");
-  const [extractionModel, setExtractionModel] = useState(
-    PROVIDER_CONFIGS.openai.defaultModels.extraction
-  );
-  const [solutionModel, setSolutionModel] = useState(
-    PROVIDER_CONFIGS.openai.defaultModels.solution
-  );
-  const [debuggingModel, setDebuggingModel] = useState(
-    PROVIDER_CONFIGS.openai.defaultModels.debugging
-  );
+  const [modelsByProvider, setModelsByProvider] =
+    useState<Partial<Record<APIProvider, Record<ModelStage, string>>>>({});
   const [envApiKeys, setEnvApiKeys] =
     useState<Record<APIProvider, boolean>>(emptyEnvKeyStatus);
   const [verifySolutions, setVerifySolutions] = useState(true);
@@ -218,9 +211,13 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
           setSavedApiKey(loadedKey);
           setApiProvider(provider);
           setSavedProvider(provider);
-          setExtractionModel(config.extractionModel || defaults.extraction);
-          setSolutionModel(config.solutionModel || defaults.solution);
-          setDebuggingModel(config.debuggingModel || defaults.debugging);
+          setModelsByProvider({
+            [provider]: {
+              extraction: config.extractionModel || defaults.extraction,
+              solution: config.solutionModel || defaults.solution,
+              debugging: config.debuggingModel || defaults.debugging,
+            },
+          });
           setVerifySolutions(config.verifySolutions !== false);
           setCoachMode(config.coachMode === true);
           setSaveHistory(config.saveHistory !== false);
@@ -244,15 +241,20 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
     setKeyError(null);
     // Avoid sending another provider's stored key when switching providers
     setApiKey(provider === savedProvider ? savedApiKey : "");
-
-    const defaults = PROVIDER_CONFIGS[provider].defaultModels;
-    setExtractionModel(defaults.extraction);
-    setSolutionModel(defaults.solution);
-    setDebuggingModel(defaults.debugging);
   };
 
   const hasEnvKeyForProvider = envApiKeys[apiProvider];
   const providerConfig = PROVIDER_CONFIGS[apiProvider];
+  const selectedModels = modelsByProvider[apiProvider] ?? providerConfig.defaultModels;
+  const setModel = (stage: ModelStage, value: string) => {
+    setModelsByProvider((previous) => ({
+      ...previous,
+      [apiProvider]: {
+        ...(previous[apiProvider] ?? providerConfig.defaultModels),
+        [stage]: value,
+      },
+    }));
+  };
   const keyOptional = providerConfig.keyOptional === true;
   const usesCustomEndpoint = providerConfig.userDefinedEndpoint === true;
   const baseUrlError =
@@ -336,9 +338,9 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
       const result = await window.electronAPI.updateConfig({
         apiKey: trimmedKey,
         apiProvider,
-        extractionModel,
-        solutionModel,
-        debuggingModel,
+        extractionModel: selectedModels.extraction,
+        solutionModel: selectedModels.solution,
+        debuggingModel: selectedModels.debugging,
         verifySolutions,
         coachMode,
         saveHistory,
@@ -587,18 +589,8 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
             {modelCategories.map((category) => {
               const models = getModelsForStage(apiProvider, category.stage);
               const labelId = `settings-${category.key}`;
-              const stageValue =
-                category.key === "extractionModel"
-                  ? extractionModel
-                  : category.key === "solutionModel"
-                  ? solutionModel
-                  : debuggingModel;
-              const setStageValue =
-                category.key === "extractionModel"
-                  ? setExtractionModel
-                  : category.key === "solutionModel"
-                  ? setSolutionModel
-                  : setDebuggingModel;
+              const stageValue = selectedModels[category.stage];
+              const setStageValue = (value: string) => setModel(category.stage, value);
 
               return (
                 <div key={category.key} className="mb-4">
