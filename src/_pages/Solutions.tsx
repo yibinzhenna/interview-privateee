@@ -259,6 +259,11 @@ const Solutions: React.FC<SolutionsProps> = ({
   const coachMode = coachSetting && isCoding
   const [revealedSolution, setRevealedSolution] = useState<string | null>(null)
   const solutionHidden = coachMode && revealedSolution !== solutionData
+  const historyWarning = historySaveError && (
+    <p className="text-xs text-amber-400" role="alert">
+      {historySaveError}
+    </p>
+  )
   const [verificationData, setVerificationData] =
     useState<SolutionVerification | null>(null)
   const [thoughtsData, setThoughtsData] = useState<string[] | null>(null)
@@ -648,6 +653,7 @@ const Solutions: React.FC<SolutionsProps> = ({
                     >
                       Reveal solution
                     </button>
+                    {historyWarning}
                   </>
                 )}
 
@@ -710,13 +716,7 @@ const Solutions: React.FC<SolutionsProps> = ({
                       <CoachPanel key={`coach-${solutionData}`} code={solutionData} />
                     )}
 
-                    {historySaveError ? (
-                      <p className="text-xs text-amber-400" role="alert">
-                        {historySaveError}
-                      </p>
-                    ) : (
-                      <ReviewBar key={`review-${solutionData}`} />
-                    )}
+                    {historyWarning || <ReviewBar key={`review-${solutionData}`} />}
 
                     <SolutionExplorer
                       key={solutionData}
