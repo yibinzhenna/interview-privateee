@@ -306,6 +306,66 @@ test("parseSolutionResponse keeps numbered time and space complexity sections se
   assert.ok(parsed.space_complexity.startsWith("O(1)"));
 });
 
+test("parseSolutionResponse consumes emphasis around section headings", () => {
+  const layouts = [
+    ["**Your Thoughts:**\n", "**Time complexity:** ", "**Space complexity:** "],
+    ["**Thoughts**: ", "**Time complexity**: ", "*Space complexity*: "],
+    ["### *Key Insights:*\n", "## **Complexity**\n### *Time complexity:* ", "### *Space complexity*\n"],
+    ["2) __Reasoning:__\r\n", "3. __Time complexity__: ", "4) **Space complexity**: "],
+    ["Approach:\n", "Time complexity: ", "Space complexity: "],
+    ["Thoughts:\n", "Time complexity ", "Space complexity "]
+  ];
+  for (const [thoughtHeading, timeHeading, spaceHeading] of layouts) {
+    const parsed = parseSolutionResponse(
+      [
+        "```python\n# Keep code intact\nprint('**Thoughts:**')\n```",
+        `${thoughtHeading}* Use **a dictionary** and \`get\`.`,
+        "**Retain this whole line.**",
+        `${timeHeading}**O(n)** for one pass.\nTime complexity estimates depend on input.`,
+        `${spaceHeading}O(1) because it uses *one* counter and \`get\`.`
+      ].join("\n")
+    );
+    assert.deepEqual(
+      parsed,
+      {
+        code: "# Keep code intact\nprint('**Thoughts:**')",
+        thoughts: ["Use **a dictionary** and `get`.", "**Retain this whole line.**"],
+        time_complexity: "**O(n)** for one pass.\nTime complexity estimates depend on input.",
+        space_complexity: "O(1) because it uses *one* counter and `get`."
+      },
+      [thoughtHeading, timeHeading, spaceHeading].join(" / ")
+    );
+  }
+});
+
+test("parseSolutionResponse reads colonless complexity headings with formatted values or dash separators", () => {
+  const formatted = parseSolutionResponse("Time complexity `O(n)`\n**Space complexity** — O(1) because no extra storage is used.");
+  assert.equal(formatted.time_complexity, "`O(n)`");
+  assert.equal(formatted.space_complexity, "— O(1) because no extra storage is used.");
+
+  const dashed = parseSolutionResponse("Time complexity - O(n log n) because we sort.");
+  assert.equal(dashed.time_complexity, "- O(n log n) because we sort.");
+});
+
+test("parseSolutionResponse keeps heading-like thoughts list items in the section", () => {
+  const parsed = parseSolutionResponse([
+    "2. **Your Thoughts:**",
+    "- Sort the input.",
+    "  - Approach: use two pointers.",
+    "  1. Reasoning: each pointer only moves forward.",
+    "- Stop when the pointers meet.",
+    "3. **Time complexity:** O(n log n) because we sort first.",
+    "4. **Space complexity:** O(1) because the sort is in place."
+  ].join("\n"));
+  assert.deepEqual(parsed.thoughts, [
+    "Sort the input.",
+    "Approach: use two pointers.",
+    "Reasoning: each pointer only moves forward.",
+    "Stop when the pointers meet."
+  ]);
+  assert.equal(parsed.time_complexity, "O(n log n) because we sort first.");
+});
+
 test("DeepSeek requests limit thinking so it cannot use up the whole answer budget", () => {
   const problemInfo = { problem_statement: "Two Sum" };
   const extraction = buildExtractionRequest({ provider: "deepseek", language: "python", imageDataList: [] });
