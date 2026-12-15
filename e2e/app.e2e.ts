@@ -187,6 +187,79 @@ test("the workspace fits resized content and the title bar can quit the app", as
   }
 });
 
+test("Settings preserves saved and edited model IDs across provider switches", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const configPath = path.join(home, "config.json");
+  const savedModels = {
+    extractionModel: "local-vision",
+    solutionModel: "local-code",
+    debuggingModel: "local-debug"
+  };
+  const editedModels = {
+    extractionModel: "edited-vision",
+    solutionModel: "edited-code",
+    debuggingModel: "edited-debug"
+  };
+  fs.writeFileSync(configPath, JSON.stringify({ apiProvider: "custom", ...savedModels }));
+
+  const app = await launchApp(home);
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "Mock interview", exact: true }).waitFor();
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].webContents.send("show-settings-dialog");
+    });
+    const settings = page.getByRole("dialog", { name: "API Settings" });
+    const provider = settings.getByRole("radiogroup", { name: "API Provider" });
+    const openai = provider.getByRole("radio", { name: "OpenAI", exact: true });
+    const custom = provider.getByRole("radio", { name: "Local / Custom" });
+    const extraction = settings.getByLabel("Problem Extraction model");
+    const solution = settings.getByLabel("Solution Generation model");
+    const debugging = settings.getByLabel("Debugging model");
+    const readModels = async () => ({
+      extractionModel: await extraction.inputValue(),
+      solutionModel: await solution.inputValue(),
+      debuggingModel: await debugging.inputValue()
+    });
+    assert.deepEqual(await readModels(), savedModels);
+
+    await openai.click();
+    const openaiExtraction = settings.getByRole("radiogroup", { name: "Problem Extraction" });
+    await openaiExtraction.getByRole("radio", { name: "gpt-4o", exact: true, checked: true }).waitFor();
+    const openaiModel = openaiExtraction.getByRole("radio", { name: "gpt-4o-mini" });
+    await openaiModel.click();
+    await custom.click();
+    const restoredSavedModels = await readModels();
+
+    await extraction.fill(editedModels.extractionModel);
+    await solution.fill(editedModels.solutionModel);
+    await debugging.fill(editedModels.debuggingModel);
+    await openai.click();
+    const restoredOpenaiModel = await openaiModel.getAttribute("aria-checked");
+    await custom.click();
+    const restoredEditedModels = await readModels();
+
+    await settings.getByRole("button", { name: "Save Settings" }).click();
+    await page.getByText("Settings saved", { exact: true }).first().waitFor();
+    const { apiProvider, extractionModel, solutionModel, debuggingModel } =
+      JSON.parse(fs.readFileSync(configPath, "utf8"));
+    assert.deepEqual({
+      restoredSavedModels,
+      restoredOpenaiModel,
+      restoredEditedModels,
+      savedConfig: { apiProvider, extractionModel, solutionModel, debuggingModel }
+    }, {
+      restoredSavedModels: savedModels,
+      restoredOpenaiModel: "true",
+      restoredEditedModels: editedModels,
+      savedConfig: { apiProvider: "custom", ...editedModels }
+    });
+  } finally {
+    await app.close();
+  }
+});
+
 test("Settings reports a failed save and keeps the edits", async (t) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
   const configPath = path.join(home, "config.json");
