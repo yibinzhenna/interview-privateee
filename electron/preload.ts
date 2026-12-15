@@ -12,6 +12,7 @@ export const PROCESSING_EVENTS = {
   PROBLEM_EXTRACTED: "problem-extracted",
   SOLUTION_SUCCESS: "solution-success",
   INITIAL_SOLUTION_ERROR: "solution-error",
+  HISTORY_SAVE_FAILED: "history-save-failed",
   RESET: "reset",
 
   //states for processing the debugging
@@ -141,6 +142,13 @@ const electronAPI = {
         PROCESSING_EVENTS.SOLUTION_SUCCESS,
         subscription
       )
+    }
+  },
+  onHistorySaveFailed: (callback: (error: string) => void) => {
+    const subscription = (_: unknown, error: string) => callback(error)
+    ipcRenderer.on(PROCESSING_EVENTS.HISTORY_SAVE_FAILED, subscription)
+    return () => {
+      ipcRenderer.removeListener(PROCESSING_EVENTS.HISTORY_SAVE_FAILED, subscription)
     }
   },
   onUnauthorized: (callback: () => void) => {

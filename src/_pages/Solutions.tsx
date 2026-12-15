@@ -243,6 +243,7 @@ const Solutions: React.FC<SolutionsProps> = ({
   const [problemStatementData, setProblemStatementData] =
     useState<ProblemStatementData | null>(null)
   const [solutionData, setSolutionData] = useState<string | null>(null)
+  const [historySaveError, setHistorySaveError] = useState<string | null>(null)
   const [streamingCode, setStreamingCode] = useState<string | null>(null)
   const [coachSetting, setCoachMode] = useState(false)
   // The type being solved comes from settings; a finished solution carries its own.
@@ -258,6 +259,11 @@ const Solutions: React.FC<SolutionsProps> = ({
   const coachMode = coachSetting && isCoding
   const [revealedSolution, setRevealedSolution] = useState<string | null>(null)
   const solutionHidden = coachMode && revealedSolution !== solutionData
+  const historyWarning = historySaveError && (
+    <p className="text-xs text-amber-400" role="alert">
+      {historySaveError}
+    </p>
+  )
   const [verificationData, setVerificationData] =
     useState<SolutionVerification | null>(null)
   const [thoughtsData, setThoughtsData] = useState<string[] | null>(null)
@@ -382,6 +388,7 @@ const Solutions: React.FC<SolutionsProps> = ({
         refreshCoachMode()
         setSolvedQuestionType(null)
         setSolutionData(null)
+        setHistorySaveError(null)
         setStreamingCode(null)
         setThoughtsData(null)
         setTimeComplexityData(null)
@@ -390,6 +397,7 @@ const Solutions: React.FC<SolutionsProps> = ({
       window.electronAPI.onProblemExtracted((data) => {
         queryClient.setQueryData(["problem_statement"], data)
       }),
+      window.electronAPI.onHistorySaveFailed(setHistorySaveError),
       window.electronAPI.onSolutionStream((data: { code: string }) => {
         setStreamingCode(data.code)
       }),
@@ -645,6 +653,7 @@ const Solutions: React.FC<SolutionsProps> = ({
                     >
                       Reveal solution
                     </button>
+                    {historyWarning}
                   </>
                 )}
 
@@ -707,7 +716,7 @@ const Solutions: React.FC<SolutionsProps> = ({
                       <CoachPanel key={`coach-${solutionData}`} code={solutionData} />
                     )}
 
-                    <ReviewBar key={`review-${solutionData}`} />
+                    {historyWarning || <ReviewBar key={`review-${solutionData}`} />}
 
                     <SolutionExplorer
                       key={solutionData}
