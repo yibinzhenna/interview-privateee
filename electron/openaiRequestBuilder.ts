@@ -365,15 +365,21 @@ export function parseSolutionResponse(responseContent: string): FormattedSolutio
   const headingPattern =
     /^[ \t]*(?:#{1,6}[ \t]+)?(?:(?:\d+[.)]|[-*+])[ \t]+)?(\*{1,3}|_{1,3})?((?:Your[ \t]+)?Thoughts|Key Insights|Reasoning|Approach|(?:Time|Space)[ \t]+complexity|Complexity)(?::\1|\1:|\1(?=[ \t]*\r?$|[ \t]+(?:[-–—][ \t]*)?[*_`]*O\())/gim;
   const headings = [...outsideCode.matchAll(headingPattern)];
+  const thoughtsHeading = /thoughts|key insights|reasoning|approach/i;
+  const listMarker = /^(?:(?:[-*+]|\d+[.)])[ \t]+|•[ \t]*)/;
   const sectionText = (title: RegExp) => {
     const index = headings.findIndex(([, , heading]) => title.test(heading));
     if (index === -1) return "";
     const heading = headings[index];
-    return outsideCode.slice(heading.index + heading[0].length, headings[index + 1]?.index).trim();
+    const inThoughts = thoughtsHeading.test(heading[2]);
+    const nextHeading = headings.slice(index + 1).find(([marker, , nextTitle]) =>
+      !(inThoughts && thoughtsHeading.test(nextTitle) && listMarker.test(marker.trimStart()))
+    );
+    return outsideCode.slice(heading.index + heading[0].length, nextHeading?.index).trim();
   };
-  const thoughts = sectionText(/thoughts|key insights|reasoning|approach/i)
+  const thoughts = sectionText(thoughtsHeading)
     .split("\n")
-    .map((line) => line.trim().replace(/^(?:(?:[-*+]|\d+[.)])[ \t]+|•[ \t]*)/, ""))
+    .map((line) => line.trim().replace(listMarker, ""))
     .filter(Boolean);
 
   let timeComplexity =

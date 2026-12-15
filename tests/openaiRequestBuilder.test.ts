@@ -347,6 +347,25 @@ test("parseSolutionResponse reads colonless complexity headings with formatted v
   assert.equal(dashed.time_complexity, "- O(n log n) because we sort.");
 });
 
+test("parseSolutionResponse keeps heading-like thoughts list items in the section", () => {
+  const parsed = parseSolutionResponse([
+    "2. **Your Thoughts:**",
+    "- Sort the input.",
+    "  - Approach: use two pointers.",
+    "  1. Reasoning: each pointer only moves forward.",
+    "- Stop when the pointers meet.",
+    "3. **Time complexity:** O(n log n) because we sort first.",
+    "4. **Space complexity:** O(1) because the sort is in place."
+  ].join("\n"));
+  assert.deepEqual(parsed.thoughts, [
+    "Sort the input.",
+    "Approach: use two pointers.",
+    "Reasoning: each pointer only moves forward.",
+    "Stop when the pointers meet."
+  ]);
+  assert.equal(parsed.time_complexity, "O(n log n) because we sort first.");
+});
+
 test("DeepSeek requests limit thinking so it cannot use up the whole answer budget", () => {
   const problemInfo = { problem_statement: "Two Sum" };
   const extraction = buildExtractionRequest({ provider: "deepseek", language: "python", imageDataList: [] });
