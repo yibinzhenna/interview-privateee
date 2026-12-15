@@ -1725,6 +1725,11 @@ If you include code examples, use proper markdown code blocks with language spec
       historyStore.save(problemInfo, this.solutionLanguage ?? "", code, failedExamples, topics)
     } catch (error) {
       console.error("Could not save the problem to history:", error)
+      const reason = error instanceof Error ? error.message : String(error)
+      this.deps.getMainWindow()?.webContents.send(
+        this.deps.PROCESSING_EVENTS.HISTORY_SAVE_FAILED,
+        `Not saved to History, so this problem can't be graded (${reason}).`
+      )
     }
   }
 

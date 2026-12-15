@@ -318,6 +318,47 @@ test("deleting all saved history requires explicit confirmation", async (t) => {
   }
 });
 
+test("solving warns when the problem cannot be saved to History", async (t) => {
+  const server = await startFakeModelServer();
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
+  t.after(async () => {
+    await server.close();
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  fs.writeFileSync(path.join(home, "config.json"), JSON.stringify({
+    apiProvider: "custom",
+    customBaseUrl: server.baseUrl,
+    extractionModel: FAKE_MODEL,
+    solutionModel: FAKE_MODEL,
+    debuggingModel: FAKE_MODEL,
+    language: "python",
+    verifySolutions: false,
+    saveHistory: true,
+    questionType: "coding"
+  }));
+  // A directory where the history writer puts its temporary file makes every save fail.
+  fs.mkdirSync(path.join(home, "history.json.tmp"));
+
+  const app = await launchApp(home);
+  try {
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(60_000);
+    await page.locator("#typed-question").fill("Add two numbers. Example: add(2, 3) returns 5.");
+    await page.getByRole("button", { name: "Solve", exact: true }).click();
+
+    await page.getByText("return a + b").first().waitFor();
+    await page.getByRole("alert").filter({ hasText: "Not saved to History" }).waitFor();
+    assert.equal(
+      await page.getByText("Could you have solved this yourself?").count(),
+      0,
+      "grading is not offered for a problem that was not saved"
+    );
+    assert.equal(fs.existsSync(path.join(home, "history.json")), false);
+  } finally {
+    await app.close();
+  }
+});
+
 test("retrying a failed mock interview reply keeps one candidate turn", async (t) => {
   const message = "Can the inputs be negative?";
   const isReplyPrompt = (prompt: string) => prompt.includes("running a coding interview");

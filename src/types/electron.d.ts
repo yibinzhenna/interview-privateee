@@ -136,6 +136,7 @@ export interface ElectronAPI {
   onProcessingNoScreenshots: (callback: () => void) => () => void
   onProblemExtracted: (callback: (data: unknown) => void) => () => void
   onSolutionSuccess: (callback: (data: SolvedSolution | null) => void) => () => void
+  onHistorySaveFailed: (callback: (error: string) => void) => () => void
   onUnauthorized: (callback: () => void) => () => void
   onDebugError: (callback: (error: string) => void) => () => void
   openExternal: (url: string) => void
