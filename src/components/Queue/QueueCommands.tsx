@@ -22,7 +22,7 @@ const QueueCommands: React.FC<QueueCommandsProps> = ({
   const { showToast } = useToast()
 
   // Cycle through supported languages directly without mounting a hidden React root
-  const extractLanguagesAndUpdate = (direction?: 'next' | 'prev') => {
+  const extractLanguagesAndUpdate = async (direction?: 'next' | 'prev') => {
     const values = SUPPORTED_LANGUAGES.map((lang) => lang.value);
     const currentIndex = values.indexOf(currentLanguage as (typeof values)[number]);
     const baseIndex = currentIndex === -1 ? 0 : currentIndex;
@@ -32,9 +32,18 @@ const QueueCommands: React.FC<QueueCommandsProps> = ({
         : (baseIndex + 1) % values.length;
 
     const nextLanguage = values[newIndex];
-    if (nextLanguage !== currentLanguage) {
+    if (nextLanguage === currentLanguage) return;
+
+    try {
+      const { success, error } = await window.electronAPI.updateConfig({ language: nextLanguage });
+      if (!success) {
+        showToast("Language not saved", error ?? "Could not save the selected language.", "error");
+        return;
+      }
       setLanguage(nextLanguage);
-      window.electronAPI.updateConfig({ language: nextLanguage });
+    } catch (error) {
+      console.error("Error updating language:", error);
+      showToast("Language not saved", "Could not save the selected language.", "error");
     }
   };
 

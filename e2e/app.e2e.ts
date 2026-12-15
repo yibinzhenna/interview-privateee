@@ -223,6 +223,47 @@ test("Settings reports a failed save and keeps the edits", async (t) => {
   }
 });
 
+test("Queue language stays saved when config cannot be written", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
+  const configPath = path.join(home, "config.json");
+  fs.writeFileSync(configPath, JSON.stringify({
+    apiProvider: "custom",
+    customBaseUrl: "http://127.0.0.1:1/v1",
+    language: "python"
+  }));
+  fs.chmodSync(configPath, 0o444);
+  t.after(() => {
+    fs.chmodSync(configPath, 0o644);
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+
+  const app = await launchApp(home);
+  try {
+    const page = await app.firstWindow();
+    const gear = page.locator("div.relative.inline-block").filter({ has: page.locator("svg > circle") });
+    await gear.hover();
+    const picker = gear.locator("[tabindex='0']").filter({ hasText: "Language" });
+    await picker.getByText("python", { exact: true }).click();
+
+    const notifications = page.getByRole("region", { name: /^Notifications/ });
+    const saveError = notifications.getByText("Language not saved", { exact: true });
+    const javascript = picker.getByText("javascript", { exact: true });
+    await saveError.or(javascript).first().waitFor();
+    assert.equal(JSON.parse(fs.readFileSync(configPath, "utf8")).language, "python");
+    assert.equal(await picker.getByText("python", { exact: true }).count(), 1,
+      "the queue picker should still show the persisted language after a failed save");
+    await saveError.waitFor();
+    await notifications.getByText(/Could not write your settings to disk/).waitFor();
+
+    fs.chmodSync(configPath, 0o644);
+    await picker.press("ArrowRight");
+    await javascript.waitFor();
+    assert.equal(JSON.parse(fs.readFileSync(configPath, "utf8")).language, "javascript");
+  } finally {
+    await app.close();
+  }
+});
+
 test("History updates the due count while the app is idle", async (t) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
