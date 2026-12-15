@@ -245,14 +245,15 @@ test("Queue language stays saved when config cannot be written", async (t) => {
     const picker = gear.locator("[tabindex='0']").filter({ hasText: "Language" });
     await picker.getByText("python", { exact: true }).click();
 
-    const saveError = page.getByText("Language not saved", { exact: true });
+    const notifications = page.getByRole("region", { name: /^Notifications/ });
+    const saveError = notifications.getByText("Language not saved", { exact: true });
     const javascript = picker.getByText("javascript", { exact: true });
     await saveError.or(javascript).first().waitFor();
     assert.equal(JSON.parse(fs.readFileSync(configPath, "utf8")).language, "python");
     assert.equal(await picker.getByText("python", { exact: true }).count(), 1,
       "the queue picker should still show the persisted language after a failed save");
     await saveError.waitFor();
-    await page.getByText(/Could not write your settings to disk/).waitFor();
+    await notifications.getByText(/Could not write your settings to disk/).waitFor();
 
     fs.chmodSync(configPath, 0o644);
     await picker.press("ArrowRight");
