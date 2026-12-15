@@ -363,7 +363,7 @@ export function parseSolutionResponse(responseContent: string): FormattedSolutio
   const code = codeMatch ? codeMatch[1].trim() : responseContent;
   const outsideCode = codeMatch ? responseContent.replace(codeMatch[0], "\n") : responseContent;
   const headingPattern =
-    /^[ \t]*(?:#{1,6}[ \t]+)?(?:(?:\d+[.)]|[-*+])[ \t]+)?(\*{1,3}|_{1,3})?((?:Your[ \t]+)?Thoughts|Key Insights|Reasoning|Approach|(?:Time|Space)[ \t]+complexity|Complexity)(?::\1|\1:|\1(?=[ \t]*\r?$|[ \t]+[*_]*O\())/gim;
+    /^[ \t]*(?:#{1,6}[ \t]+)?(?:(?:\d+[.)]|[-*+])[ \t]+)?(\*{1,3}|_{1,3})?((?:Your[ \t]+)?Thoughts|Key Insights|Reasoning|Approach|(?:Time|Space)[ \t]+complexity|Complexity)(?::\1|\1:|\1(?=[ \t]*\r?$|[ \t]+(?:[-–—][ \t]*)?[*_`]*O\())/gim;
   const headings = [...outsideCode.matchAll(headingPattern)];
   const sectionText = (title: RegExp) => {
     const index = headings.findIndex(([, , heading]) => title.test(heading));

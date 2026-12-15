@@ -338,6 +338,15 @@ test("parseSolutionResponse consumes emphasis around section headings", () => {
   }
 });
 
+test("parseSolutionResponse reads colonless complexity headings with formatted values or dash separators", () => {
+  const formatted = parseSolutionResponse("Time complexity `O(n)`\n**Space complexity** — O(1) because no extra storage is used.");
+  assert.equal(formatted.time_complexity, "`O(n)`");
+  assert.equal(formatted.space_complexity, "— O(1) because no extra storage is used.");
+
+  const dashed = parseSolutionResponse("Time complexity - O(n log n) because we sort.");
+  assert.equal(dashed.time_complexity, "- O(n log n) because we sort.");
+});
+
 test("DeepSeek requests limit thinking so it cannot use up the whole answer budget", () => {
   const problemInfo = { problem_statement: "Two Sum" };
   const extraction = buildExtractionRequest({ provider: "deepseek", language: "python", imageDataList: [] });
