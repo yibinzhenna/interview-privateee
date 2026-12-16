@@ -81,6 +81,7 @@ export interface FakeModelServer {
 
 export interface FakeModelServerOptions {
   scorecardDelayMs?: number;
+  scorecardForPrompt?: (prompt: string) => typeof SCORECARD;
   shouldFail?: (prompt: string) => boolean;
 }
 
@@ -110,8 +111,11 @@ export async function startFakeModelServer(
         res.end(JSON.stringify({ error: { message: "Test model rejected the question" } }));
         return;
       }
-      const reply = replyFor(prompt);
-      const delayMs = prompt.includes("writing up a coding interview") ? scorecardDelayMs : 0;
+      const isScorecard = prompt.includes("writing up a coding interview");
+      const reply = isScorecard && options.scorecardForPrompt
+        ? JSON.stringify(options.scorecardForPrompt(prompt))
+        : replyFor(prompt);
+      const delayMs = isScorecard ? scorecardDelayMs : 0;
       const sendReply = () => {
         const base = { id: "chatcmpl-fake", created: 0, model: FAKE_MODEL };
         if (!body.stream) {

@@ -450,6 +450,69 @@ test("retrying a failed mock interview reply keeps one candidate turn", async (t
   }
 });
 
+test("mock interview grading receives the full 42-turn transcript", async (t) => {
+  const code = "def largest(a, b, c):\n    return max(a, b, c)";
+  const messages = [
+    code,
+    ...Array.from({ length: 20 }, (_, i) => `Follow-up ${i + 1}: It takes constant time.`)
+  ];
+  const grade = (prompt: string) => prompt.includes(`CANDIDATE: ${code}`) ? SCORECARD : {
+    ...SCORECARD,
+    scores: { ...SCORECARD.scores, correctness: 1 },
+    verdict: "no hire",
+    summary: "No candidate code was included in the grading request.",
+    strengths: ["Discussed time complexity."],
+    improvements: ["Provide a working solution."]
+  };
+  const server = await startFakeModelServer({ scorecardForPrompt: grade });
+  t.after(() => server.close());
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(home, "config.json"), JSON.stringify({
+    apiProvider: "custom",
+    customBaseUrl: server.baseUrl,
+    extractionModel: FAKE_MODEL,
+    solutionModel: FAKE_MODEL
+  }));
+
+  const app = await launchApp(home);
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "Mock interview", exact: true }).click();
+    await page.getByRole("button", { name: "Start interview" }).click();
+    await page.getByText(MOCK_PROBLEM.statement).waitFor();
+
+    const reply = page.getByLabel("Message to the interviewer");
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    const replies = page.getByText(INTERVIEWER_REPLY, { exact: true });
+    for (const [index, message] of messages.entries()) {
+      await reply.fill(message);
+      await send.click();
+      await replies.nth(index).waitFor();
+    }
+    assert.equal(await replies.count(), 21);
+    await page.getByText(code, { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Finish and get scorecard" }).click();
+    await page.getByText("Scorecard:").waitFor();
+    if (process.env.MOCK_GRADING_SCREENSHOT) {
+      await page.getByText("Scorecard:").scrollIntoViewIfNeeded();
+      await page.getByText("Correctness:", { exact: false }).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: process.env.MOCK_GRADING_SCREENSHOT });
+    }
+
+    const prompt = server.prompts.find((item) => item.includes("writing up a coding interview"));
+    const transcript = messages.map((message) => (
+      `CANDIDATE: ${message}\n\nINTERVIEWER: ${INTERVIEWER_REPLY}`
+    )).join("\n\n");
+    assert.ok(prompt?.includes(`FULL CONVERSATION:\n${transcript}\n\nReturn ONLY`),
+      "the grading request should contain the opening code and all 42 turns");
+    await page.getByText("Correctness: 5/5").waitFor();
+    await page.getByText(SCORECARD.strengths[0]).waitFor();
+  } finally {
+    await app.close();
+  }
+});
+
 test("a typed question is solved, checked against its example, and answers a follow-up", async () => {
   const server = await startFakeModelServer({
     scorecardDelayMs: 3000,

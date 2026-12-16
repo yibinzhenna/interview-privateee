@@ -1687,7 +1687,7 @@ If you include code examples, use proper markdown code blocks with language spec
   ) {
     return this.mockInterviewRequest(async (language, signal) => {
       const asked = sanitizeProblem(problem)
-      const said = sanitizeTurns(turns)
+      const said = sanitizeTurns(turns, { fullTranscript: true })
       if (!asked || !said.some((turn) => turn.role === "candidate")) {
         throw new Error("Say something to the interviewer before asking for a scorecard.")
       }
