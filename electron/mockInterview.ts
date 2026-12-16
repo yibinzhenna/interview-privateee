@@ -70,16 +70,17 @@ function parseJsonObject(content: string): Record<string, unknown> | null {
   }
 }
 
-/** Drops malformed turns and keeps the most recent ones, each capped in length. */
-export function sanitizeTurns(value: unknown): MockTurn[] {
+/** Drops malformed turns. Only live replies use a bounded transcript. */
+export function sanitizeTurns(value: unknown, { fullTranscript = false } = {}): MockTurn[] {
   if (!Array.isArray(value)) return [];
-  return value
-    .filter(
-      (turn): turn is MockTurn =>
-        (turn?.role === "candidate" || turn?.role === "interviewer") &&
-        typeof turn.text === "string" &&
-        turn.text.trim() !== ""
-    )
+  const valid = value.filter(
+    (turn): turn is MockTurn =>
+      (turn?.role === "candidate" || turn?.role === "interviewer") &&
+      typeof turn.text === "string" &&
+      turn.text.trim() !== ""
+  );
+  if (fullTranscript) return valid;
+  return valid
     .slice(-MAX_TURNS)
     .map((turn) => ({ role: turn.role, text: turn.text.trim().slice(0, MAX_TURN_LENGTH) }));
 }

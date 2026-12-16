@@ -92,6 +92,30 @@ test("the scorecard prompt carries the conversation, the time used, and the JSON
   assert.match(prompt, /strong hire, hire, lean hire, lean no hire, no hire/);
 });
 
+test("the scorecard prompt includes the opening solution and all 42 turns in order", () => {
+  const transcript: MockTurn[] = Array.from({ length: 42 }, (_, index) => ({
+    role: index % 2 === 0 ? "candidate" : "interviewer",
+    text: index === 0 ? "def add(a, b):\n    return a + b" : `Turn ${index + 1}.`
+  }));
+  const prompt = buildScorecardPrompt(
+    problem,
+    sanitizeTurns(transcript, { fullTranscript: true }),
+    "python",
+    15,
+    30
+  );
+  const expected = transcript.map(({ role, text }) => `${role.toUpperCase()}: ${text}`).join("\n\n");
+  assert.ok(prompt.includes(`FULL CONVERSATION:\n${expected}\n\nReturn ONLY`),
+    "the grading prompt should contain the opening code and every follow-up");
+});
+
+test("full transcript sanitization rejects malformed turns without truncating valid text", () => {
+  const longTurn: MockTurn = { role: "interviewer", text: "x".repeat(MAX_TURN_LENGTH) + "?" };
+  assert.deepEqual(sanitizeTurns([null, turns[0], { role: "other", text: "no" }, longTurn], {
+    fullTranscript: true
+  }), [turns[0], longTurn]);
+});
+
 test("parseScorecard needs a 1-5 score for every area and derives a missing verdict", () => {
   const scores = { problem_solving: 4, correctness: 5, complexity: 3, communication: 4 };
   assert.deepEqual(
