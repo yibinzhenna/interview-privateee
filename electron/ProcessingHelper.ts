@@ -103,6 +103,7 @@ export class ProcessingHelper {
   private deps: IProcessingHelperDeps
   private screenshotHelper: ScreenshotHelper | null
   private exploreAbortControllers = new Set<AbortController>()
+  private mockInterviewAbortControllers = new Set<AbortController>()
   private solutionLanguage: string | null = null
   private openaiClient: OpenAI | null = null
   private geminiApiKey: string | null = null
@@ -1631,16 +1632,23 @@ If you include code examples, use proper markdown code blocks with language spec
   ): Promise<{ success: true; data: T } | { success: false; error: string }> {
     this.initializeAIClient()
     const controller = new AbortController()
-    this.exploreAbortControllers.add(controller)
+    this.mockInterviewAbortControllers.add(controller)
     try {
-      return { success: true, data: await run(await this.getLanguage(), controller.signal) }
+      const language = await this.getLanguage()
+      controller.signal.throwIfAborted()
+      return { success: true, data: await run(language, controller.signal) }
     } catch (error) {
       if (controller.signal.aborted) return { success: false, error: "Canceled." }
       console.error("Mock interview request failed:", error)
       return { success: false, error: this.formatRequestError(error) }
     } finally {
-      this.exploreAbortControllers.delete(controller)
+      this.mockInterviewAbortControllers.delete(controller)
     }
+  }
+
+  public cancelMockInterview(): void {
+    for (const controller of this.mockInterviewAbortControllers) controller.abort()
+    this.mockInterviewAbortControllers.clear()
   }
 
   public startMockInterview(difficulty: unknown, topic: unknown, avoidTitles: unknown) {
@@ -1777,6 +1785,7 @@ If you include code examples, use proper markdown code blocks with language spec
   public cancelOngoingRequests(): void {
     let wasCancelled = false
 
+    this.cancelMockInterview()
     for (const controller of this.exploreAbortControllers) controller.abort()
     this.exploreAbortControllers.clear()
 

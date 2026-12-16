@@ -236,6 +236,7 @@ const electronAPI = {
     ipcRenderer.invoke("mock-interview-reply", payload),
   scoreMockInterview: (payload: unknown) =>
     ipcRenderer.invoke("mock-interview-score", payload),
+  cancelMockInterview: () => ipcRenderer.send("mock-interview-cancel"),
   transcribeAudio: (audio: Uint8Array) => ipcRenderer.invoke("transcribe-audio", audio),
   solveQuestion: (question: string) => ipcRenderer.invoke("solve-question", question),
   checkApiKey: () => ipcRenderer.invoke("check-api-key"),

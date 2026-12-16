@@ -160,6 +160,7 @@ const MockInterviewPanel = () => {
 
   const leave = () => {
     sessionId.current += 1
+    if (busy !== null) window.electronAPI.cancelMockInterview()
     setSession(null)
     setTurns([])
     setDraft("")
@@ -211,6 +212,11 @@ const MockInterviewPanel = () => {
             <button type="button" onClick={start} disabled={busy !== null} className={buttonClass}>
               {busy === "starting" ? "Choosing a problem..." : "Start interview"}
             </button>
+            {busy === "starting" && (
+              <button type="button" onClick={leave} className={buttonClass}>
+                Abandon
+              </button>
+            )}
           </div>
         </div>
       )}

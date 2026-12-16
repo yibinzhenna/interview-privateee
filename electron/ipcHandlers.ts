@@ -389,6 +389,11 @@ export function initializeIpcHandlers(deps: IIpcHandlerDeps): void {
     }
   )
 
+  ipcMain.on("mock-interview-cancel", (event) => {
+    if (deps.getMainWindow()?.webContents !== event.sender) return
+    deps.processingHelper?.cancelMockInterview()
+  })
+
   ipcMain.handle("transcribe-audio", async (_event, audio: unknown) => {
     return (await deps.processingHelper?.transcribeAudio(audio)) ?? notReady
   })

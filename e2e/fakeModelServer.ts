@@ -81,7 +81,9 @@ export interface FakeModelServer {
 
 export interface FakeModelServerOptions {
   scorecardDelayMs?: number;
+  responseDelayMs?: (prompt: string) => number;
   shouldFail?: (prompt: string) => boolean;
+  onResponseAborted?: (prompt: string) => void;
 }
 
 /** A local stand-in for an OpenAI-compatible model server, with canned answers. */
@@ -111,7 +113,8 @@ export async function startFakeModelServer(
         return;
       }
       const reply = replyFor(prompt);
-      const delayMs = prompt.includes("writing up a coding interview") ? scorecardDelayMs : 0;
+      const delayMs = options.responseDelayMs?.(prompt) ??
+        (prompt.includes("writing up a coding interview") ? scorecardDelayMs : 0);
       const sendReply = () => {
         const base = { id: "chatcmpl-fake", created: 0, model: FAKE_MODEL };
         if (!body.stream) {
@@ -140,8 +143,15 @@ export async function startFakeModelServer(
         }
         res.end("data: [DONE]\n\n");
       };
-      if (delayMs > 0) setTimeout(sendReply, delayMs);
-      else sendReply();
+      if (delayMs > 0) {
+        const timer = setTimeout(sendReply, delayMs);
+        res.once("close", () => {
+          clearTimeout(timer);
+          if (!res.writableFinished) options.onResponseAborted?.(prompt);
+        });
+      } else {
+        sendReply();
+      }
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
