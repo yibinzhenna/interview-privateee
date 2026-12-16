@@ -124,6 +124,7 @@ export interface ElectronAPI {
     | { success: true; data: import("../../electron/mockInterview").Scorecard }
     | { success: false; error: string }
   >
+  cancelMockInterview: () => void
   askFollowUp: (payload: {
     code: string
     question: string

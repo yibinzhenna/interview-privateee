@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { _electron as electron } from "playwright-core";
 import { createEntry } from "../electron/history";
 import {
@@ -445,6 +446,74 @@ test("retrying a failed mock interview reply keeps one candidate turn", async (t
       sentTranscriptTurns: 1,
       providerCandidateTurns: [1, 1]
     });
+  } finally {
+    await app.close();
+  }
+});
+
+test("Abandon aborts the in-flight mock interview model request", async (t) => {
+  let delayedPrompt = "";
+  let requestOpened: () => void;
+  let requestAborted: () => void;
+  const server = await startFakeModelServer({
+    responseDelayMs: (prompt) => {
+      if (!delayedPrompt || !prompt.includes(delayedPrompt)) return 0;
+      requestOpened();
+      return 15_000;
+    },
+    onResponseAborted: (prompt) => {
+      if (prompt.includes(delayedPrompt)) requestAborted();
+    }
+  });
+  t.after(() => server.close());
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "interview-e2e-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(home, "config.json"), JSON.stringify({
+    apiProvider: "custom",
+    customBaseUrl: server.baseUrl,
+    extractionModel: FAKE_MODEL,
+    solutionModel: FAKE_MODEL
+  }));
+
+  const app = await launchApp(home);
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "Mock interview", exact: true }).click();
+    const start = page.getByRole("button", { name: "Start interview", exact: true });
+    const problem = page.getByText(MOCK_PROBLEM.statement);
+    const abandon = page.getByRole("button", { name: "Abandon", exact: true });
+
+    for (const { prompt, action, busy } of [
+      { prompt: "writing up a coding interview", action: "Finish and get scorecard", busy: "Writing the scorecard..." },
+      { prompt: "running a coding interview", action: "Send", busy: "Interviewer is replying..." },
+      { prompt: "Set one", action: "Start interview", busy: "Choosing a problem..." }
+    ]) {
+      if (action !== "Start interview") {
+        await start.click();
+        await problem.waitFor();
+        await page.getByLabel("Message to the interviewer").fill("I would use max().");
+      }
+      delayedPrompt = prompt;
+      const opened = new Promise<void>((resolve) => { requestOpened = resolve; });
+      const aborted = new Promise<boolean>((resolve) => { requestAborted = () => resolve(true); });
+      await page.getByRole("button", { name: action, exact: true }).click();
+      await page.getByRole("button", { name: busy, exact: true }).waitFor();
+      await Promise.race([
+        opened,
+        delay(5000, undefined, { ref: false }).then(() => assert.fail(`Model did not receive: ${action}`))
+      ]);
+      await abandon.click();
+      assert.ok(
+        await Promise.race([aborted, delay(2000, false, { ref: false })]),
+        `Abandon did not abort the model request for: ${action}`
+      );
+      delayedPrompt = "";
+      await start.waitFor();
+      assert.equal(await page.getByRole("alert").count(), 0);
+    }
+
+    await start.click();
+    await problem.waitFor();
   } finally {
     await app.close();
   }
